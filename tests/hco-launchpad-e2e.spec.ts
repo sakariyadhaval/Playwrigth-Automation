@@ -1,0 +1,737 @@
+import { Page } from '@playwright/test';
+import { test, expect } from './support/fixtures';
+import { config } from './support/config';
+import * as E from './support/elements';
+import {
+  assertClearanceDatasetEnabledAndSelected,
+  assertDisabledDropdown,
+  assertEditFieldValue,
+  assertFieldDisplayed,
+  assertLaunchpadTypeDisplayed,
+  assertPointOfContactIndicator,
+  assertProvisionerTaskStatus,
+  assertReviewFieldValue,
+  assertValidationMessageDisplayed,
+  assertWorkgroupTypeOptionDisplayed,
+  clickResiliently,
+  completeDeleteRequestTasks,
+  completeProvisionerTask,
+  describeTasks,
+  filterProvisionerTasks,
+  findWorkgroupTaskRows,
+  logJiraLinkSummary,
+  nextWorkgroupSequence,
+  readTaskTypesAndStatuses,
+  reopenFilteredProvisionerTasks,
+  TaskList,
+  tasksWithStatus,
+  verifyCreatedWorkgroupDetails,
+  verifyWorkgroupNoLongerListed,
+  waitForJiraDelay,
+} from './support/helpers';
+
+const EXPECTED_ASSIGNED_TASK_TYPES = ['CreateAzureDataLakeStorage', 'CreateAzureDatabricks', 'AddPersonaGroup'];
+
+async function waitForJiraGeneration(page: Page, workgroupName: string, requestProcessedAt: number) {
+  await waitForJiraDelay(requestProcessedAt);
+  await filterProvisionerTasks(page, workgroupName);
+  await expect(async () => {
+    const filter = page.locator(E.TASK_WORKGROUP_NAME_FILTER).first();
+    await filter.fill(workgroupName);
+    await filter.press('Enter');
+    await expect(findWorkgroupTaskRows(page, workgroupName, 'AddPersonaGroup', 'JiraPending').first()).toBeVisible({
+      timeout: 2_000,
+    });
+  }).toPass({ timeout: 120_000, intervals: [15_000] });
+}
+
+async function deleteWorkgroupAndProcessRequest(page: Page, workgroupName: string) {
+  await page.locator(E.DELETE_WORKGROUP_BUTTON).first().click();
+  const deleteDialog = page.locator(E.DELETE_WORKGROUP_DIALOG).first();
+  const dialogDescription = "Delete Workgroup dialog is displayed with the 'Are you sure you want to proceed?' prompt";
+  await expect(deleteDialog, dialogDescription).toBeVisible();
+  await expect(deleteDialog, dialogDescription).toContainText('Are you sure you want to proceed?');
+  await page.locator(E.DELETE_WORKGROUP_REASON_INPUT).first().fill('Automation Testing');
+  await page.locator(E.DELETE_WORKGROUP_YES_BUTTON).first().click();
+  await expect(page.locator(E.DELETE_WORKGROUP_DIALOG)).toHaveCount(0);
+
+  await expect(page).toHaveURL((url) => url.href.includes(config.workgroupsPath) && !url.href.includes('/edit/'));
+  const filter = page.locator(E.WORKGROUP_NAME_FILTER).first();
+  await expect(
+    filter,
+    'Delete Workgroup dialog closes and Manage Workgroups page is displayed',
+  ).toBeVisible();
+  await filter.fill(workgroupName);
+  await filter.press('Enter');
+
+  const workgroupRow = page
+    .locator(`${E.MANAGE_WORKGROUPS_TABLE}//tbody/tr[td[normalize-space()='${workgroupName}']]`)
+    .first();
+  await expect(workgroupRow).toBeVisible();
+  const pendingStatus = ((await workgroupRow.locator('td').nth(2).textContent()) ?? '').trim();
+  expect(
+    pendingStatus,
+    `Manage Workgroups shows deleted workgroup ${workgroupName} with Pending Status Open (actual: '${pendingStatus}')`,
+  ).toBe('Open');
+
+  await workgroupRow.locator("xpath=.//*[self::a or self::button][normalize-space()='Select']").click();
+  await page.locator(E.GO_TO_REQUEST_BUTTON).first().click();
+  await expect(page).toHaveURL(/\/App\/request\/edit\//);
+
+  const associatedTasksTab = page.locator(E.ASSOCIATED_TASKS_TAB).first();
+  await associatedTasksTab.click();
+  await expect(associatedTasksTab).toHaveAttribute('aria-selected', 'true');
+
+  const expectedTaskTypes = [
+    'DeleteWorkgroup',
+    'RemoveWorkgroupClearance',
+    'RemoveWorkgroupClearance',
+    'RemoveWorkgroupClearance',
+    'RemoveWorkgroupMember',
+    'RemoveAzureDatabricks',
+    'RemoveAzureDataLakeStorage',
+    'RemovePersonaGroup',
+    'RemovePersonaMembership',
+  ];
+  await expect
+    .poll(async () => (await readTaskTypesAndStatuses(page)).types.length)
+    .toBe(expectedTaskTypes.length);
+  const submitted = await readTaskTypesAndStatuses(page);
+  const submittedDescription =
+    'These nine Associated Tasks have status Submitted: DeleteWorkgroup, RemoveWorkgroupClearance (3 tasks), RemoveWorkgroupMember, RemoveAzureDatabricks, RemoveAzureDataLakeStorage, RemovePersonaGroup, and RemovePersonaMembership';
+  expect([...submitted.types].sort(), submittedDescription).toEqual([...expectedTaskTypes].sort());
+  expect(submitted.statuses.every((status) => status === 'Submitted'), submittedDescription).toBe(true);
+
+  await page.locator(E.PROCESS_REQUEST_BUTTON).first().click();
+  const expectedAssigned = [
+    'DeleteWorkgroup',
+    'RemoveAzureDatabricks',
+    'RemoveAzureDataLakeStorage',
+    'RemovePersonaGroup',
+  ].sort();
+  const expectedComplete = [
+    'RemoveWorkgroupClearance',
+    'RemoveWorkgroupClearance',
+    'RemoveWorkgroupClearance',
+    'RemoveWorkgroupMember',
+    'RemovePersonaMembership',
+  ].sort();
+  let lastSeen: TaskList = { types: [], statuses: [] };
+  let processedAsExpected: boolean;
+  try {
+    await expect
+      .poll(
+        async () => {
+          lastSeen = await readTaskTypesAndStatuses(page);
+          return {
+            assigned: tasksWithStatus(lastSeen, 'Assigned'),
+            complete: tasksWithStatus(lastSeen, 'Complete'),
+          };
+        },
+        { timeout: 30_000 },
+      )
+      .toEqual({ assigned: expectedAssigned, complete: expectedComplete });
+    processedAsExpected = true;
+  } catch {
+    processedAsExpected = false;
+  }
+  expect(
+    processedAsExpected,
+    `After Process: DeleteWorkgroup, RemoveAzureDatabricks, RemoveAzureDataLakeStorage, and RemovePersonaGroup are Assigned; RemoveWorkgroupClearance (3 tasks), RemoveWorkgroupMember, and RemovePersonaMembership are Complete (actual: ${describeTasks(lastSeen)})`,
+  ).toBe(true);
+}
+
+test(
+  'Create a HCO Launchpad Workgroup with Default Environment and CNG Subscription then Delete this Workgroup',
+  {
+    annotation: {
+      type: 'description',
+      description:
+        'Create and provision an HCO Launchpad workgroup, then verify its management details, member, environments, and permissioned resources.',
+    },
+  },
+  async ({ page }) => {
+    test.setTimeout(40 * 60 * 1000);
+    const next = () => page.locator(E.NEXT_BUTTON).first();
+    let uniqueWorkgroupName = '';
+    let createdWorkgroupName = '';
+    let requestProcessedAt = 0;
+    await test.step('Home page', async () => {
+      await page.goto(process.env.BASE_URL ?? config.baseUrl);
+      await expect(page).toHaveTitle(config.expectedTitle);
+      expect(page.url(), 'Home page URL is correct').toContain(config.expectedPath);
+      await expect(page.locator(E.HOME_BODY), 'BaseCamp home page body is displayed').toBeVisible();
+    });
+
+    await test.step('Manage Workgroups and Add Workgroup', async () => {
+      const homeUrl = page.url();
+      await page.getByText('Manage Workgroups', { exact: true }).click();
+      await expect(page).not.toHaveURL(homeUrl);
+      expect(page.url(), 'Manage Workgroups page is displayed').toContain(config.workgroupsPath);
+
+      const workgroupsUrl = page.url();
+      const addWorkgroup = page.locator(E.ADD_WORKGROUP_BUTTON).first();
+      await expect(addWorkgroup, 'Add Workgroup button is displayed').toBeVisible();
+      await addWorkgroup.click();
+
+      await expect(page).not.toHaveURL(workgroupsUrl);
+      await expect(page).toHaveURL(new RegExp(config.newWorkgroupPath));
+      expect(page.url(), 'Clicking on Add Workgroup Button').not.toBe(workgroupsUrl);
+      expect(page.url(), 'New Workgroup page URL is correct').toContain(config.newWorkgroupPath);
+      await expect(page.locator(E.NEW_WORKGROUP_HEADING).first(), 'New Workgroup heading is displayed').toBeVisible();
+      await expect(page.locator(E.BASIC_INFO_HEADING).first(), 'Basic Info section is displayed').toBeVisible();
+    });
+
+    await test.step('Basic Info', async () => {
+      await page.locator(E.WORKGROUP_TYPE_DROPDOWN).click();
+      await expect(page.locator(E.WORKGROUP_TYPE_OPTIONS).first()).toBeVisible();
+      await expect(
+        page.locator(E.WORKGROUP_TYPE_OPTIONS),
+        'Workgroup Type dropdown displays four options',
+      ).toHaveCount(4);
+      for (const name of ['Research', 'Healthcare Operations', 'Internal', 'SDP Operations']) {
+        await assertWorkgroupTypeOptionDisplayed(page, name);
+      }
+      await page.locator(E.workgroupTypeOption('Healthcare Operations')).click();
+      await expect(
+        page.locator(E.WORKGROUP_TYPE_SELECTED_LABEL),
+        'Healthcare Operations is selected',
+      ).toContainText('Healthcare Operations');
+      await expect(
+        page.locator(E.NOT_APPLICABLE_RADIO),
+        'Not Applicable Launchpad Type is selected by default',
+      ).toBeChecked();
+
+      await assertFieldDisplayed(page, 'Workgroup Type', E.WORKGROUP_TYPE_DROPDOWN);
+      await assertLaunchpadTypeDisplayed(page);
+      await assertFieldDisplayed(page, 'Default Environment', E.DEFAULT_ENVIRONMENT_DROPDOWN);
+      await assertFieldDisplayed(page, 'VA Sponsor', E.VA_SPONSOR_DROPDOWN);
+      await assertFieldDisplayed(page, 'VA Sponsor Description', E.VA_SPONSOR_DESCRIPTION);
+
+      await page.locator(E.LAUNCHPAD_RADIO).click();
+      await expect(page.locator(E.LAUNCHPAD_RADIO), 'Launchpad is selected').toBeChecked();
+      await expect(
+        page.locator(E.DEFAULT_ENVIRONMENT_SELECTED_LABEL),
+        'Default Environment is AZEVIP - Hybrid environment with Dedicated Resource Group',
+      ).toContainText('AZEVIP - Hybrid environment with Dedicated Resource Group');
+      await expect(page.locator(E.SECONDARY_ENVIRONMENT_SELECTED_LABEL), 'Secondary Environment is None').toHaveText(
+        'None',
+      );
+      await assertDisabledDropdown(page, E.DEFAULT_ENVIRONMENT_DROPDOWN, 'Default Environment dropdown is disabled');
+      await assertDisabledDropdown(
+        page,
+        E.SECONDARY_ENVIRONMENT_DROPDOWN,
+        'Secondary Environment dropdown is disabled',
+      );
+
+      const vaSponsorInput = page.locator(E.VA_SPONSOR_INPUT);
+      await expect(vaSponsorInput).toBeVisible();
+      await vaSponsorInput.pressSequentially('a');
+      await expect(vaSponsorInput, "VA Sponsor field contains 'a'").toHaveValue('a');
+
+      const workgroupName = page.locator(E.WORKGROUP_NAME_INPUT);
+      await expect(workgroupName).toBeVisible();
+      const sponsorDescriptionBox = await page.locator(E.VA_SPONSOR_DESCRIPTION).boundingBox();
+      const workgroupNameBox = await workgroupName.boundingBox();
+      expect(
+        sponsorDescriptionBox !== null &&
+          workgroupNameBox !== null &&
+          workgroupNameBox.y > sponsorDescriptionBox.y + sponsorDescriptionBox.height,
+        'Workgroup Name field is displayed below VA Sponsor Description',
+      ).toBe(true);
+      await expect(
+        page.locator(E.WORKGROUP_NAME_PREFIX),
+        "Workgroup Name field has the 'a_' prefix",
+      ).toBeVisible();
+
+      const subscriptionDropdown = page.locator(E.SUBSCRIPTION_DROPDOWN);
+      await subscriptionDropdown.click();
+      try {
+        await expect(page.locator(E.SUBSCRIPTION_OPTIONS).first()).toBeVisible({ timeout: 5_000 });
+      } catch {
+        await subscriptionDropdown.click();
+      }
+      await expect(page.locator(E.SUBSCRIPTION_OPTIONS).first()).toBeVisible();
+      const subscriptionOptions = page.locator(`${E.SUBSCRIPTION_OPTIONS}:visible`);
+      const subscriptionNames = (await subscriptionOptions.allTextContents()).map((t) => t.trim());
+      expect(subscriptionNames.length === 3, 'Subscription dropdown displays exactly three options').toBe(true);
+      expect(
+        ['CNG', 'CDW', 'KSS'].every((n) => subscriptionNames.includes(n)),
+        'Subscription dropdown displays CNG, CDW, and KSS',
+      ).toBe(true);
+      expect(subscriptionNames, 'Subscription option CNG is displayed').toContain('CNG');
+      expect(subscriptionNames, 'Subscription option CDW is displayed').toContain('CDW');
+      expect(subscriptionNames, 'Subscription option KSS is displayed').toContain('KSS');
+
+      await next().click();
+      await assertValidationMessageDisplayed(page, E.VA_SPONSOR_DESCRIPTION_ERROR);
+      await assertValidationMessageDisplayed(page, E.WORKGROUP_NAME_ERROR);
+      await assertValidationMessageDisplayed(page, E.WORKGROUP_DESCRIPTION_ERROR);
+      await assertValidationMessageDisplayed(page, E.SUBSCRIPTION_ERROR);
+
+      const sponsorDescriptionField = page.locator(E.VA_SPONSOR_DESCRIPTION);
+      await sponsorDescriptionField.fill('Automation Test');
+      uniqueWorkgroupName = `tsthcolpd${nextWorkgroupSequence()}`;
+      const workgroupNameInput = page.locator(E.WORKGROUP_NAME_INPUT);
+      await workgroupNameInput.fill(uniqueWorkgroupName);
+      const workgroupDescription = page.locator(E.WORKGROUP_DESCRIPTION);
+      await workgroupDescription.fill('Test');
+      await expect(sponsorDescriptionField, "VA Sponsor Description contains 'Automation Test'").toHaveValue(
+        'Automation Test',
+      );
+      await expect(
+        workgroupNameInput,
+        `Workgroup Name contains the unique value '${uniqueWorkgroupName}'`,
+      ).toHaveValue(uniqueWorkgroupName);
+      await expect(workgroupDescription, "Workgroup Description contains 'Test'").toHaveValue('Test');
+
+      await subscriptionDropdown.click();
+      await page.locator(E.SUBSCRIPTION_CNG_OPTION).click();
+      await expect(
+        page.locator(E.SUBSCRIPTION_SELECTED_LABEL),
+        'CNG is selected as the subscription',
+      ).toHaveText('CNG');
+      await next().click();
+    });
+
+    await test.step('Clearances', async () => {
+      await expect(page.locator(E.CLEARANCES_HEADING).first(), 'User is on the Clearances page').toBeVisible();
+      await expect(
+        page.locator(E.CDW_DATA_YES_RADIO),
+        "'Are you using CDW Data?' is selected as Yes by default",
+      ).toBeChecked();
+
+      await assertClearanceDatasetEnabledAndSelected(
+        page,
+        'CDW SQL Datasets: Basic Read Access (CDW_Full)',
+        E.CDW_FULL_CHECKBOX,
+      );
+      await assertClearanceDatasetEnabledAndSelected(
+        page,
+        'CDW SQL Datasets: Privileged Read Patient Access (CDW_SPatient)',
+        E.CDW_SPATIENT_CHECKBOX,
+      );
+      await assertClearanceDatasetEnabledAndSelected(
+        page,
+        'CDW SQL Datasets: Staff Real SSN Access (CDW_SStaff)',
+        E.CDW_SSTAFF_CHECKBOX,
+      );
+
+      await page.locator(E.TERMS_AGREEMENT_CHECKBOX).click();
+      await expect(
+        page.locator(E.TERMS_AGREEMENT_CHECKED_INPUT),
+        "'I agree with terms and conditions' is selected",
+      ).toHaveAttribute('aria-checked', 'true');
+      await next().click();
+    });
+
+    await test.step('Members', async () => {
+      await expect(page.locator(E.MEMBERS_HEADING).first(), 'User lands on the Members page').toBeVisible();
+      await page.locator(E.ADD_MEMBER_BUTTON).click();
+
+      const memberDialog = page.locator(E.MEMBER_DIALOG);
+      const memberDialogTitle = page.locator(E.MEMBER_DIALOG_TITLE);
+      await expect(memberDialog, 'Member dialog is displayed').toBeVisible();
+      await expect(memberDialogTitle, 'Member dialog is displayed').toHaveText('Member');
+
+      const accountInput = page.locator(E.MEMBER_ACCOUNT_INPUT);
+      await expect(accountInput).toBeVisible();
+      const accountDescription = 'Account field and its search placeholder are displayed';
+      await expect(memberDialog.locator("xpath=.//label[normalize-space()='Account']"), accountDescription).toBeVisible();
+      await expect(accountInput, accountDescription).toHaveAttribute('placeholder', 'Start typing...Lastname, Firstname');
+
+      const pocCheckbox = page.locator(E.MEMBER_POC_CHECKBOX);
+      const pocDescription = 'Is Point of Contact checkbox and description are displayed and unchecked by default';
+      await expect(
+        memberDialog.locator("xpath=.//label[normalize-space()='Is Point of Contact']"),
+        pocDescription,
+      ).toBeVisible();
+      await expect(pocCheckbox.locator('xpath=./ancestor::p-checkbox'), pocDescription).toBeVisible();
+      await expect(pocCheckbox, pocDescription).toBeEnabled();
+      await expect(pocCheckbox, pocDescription).toHaveAttribute('aria-checked', 'false');
+      await expect(page.locator(E.MEMBER_POC_HELP_TEXT).first(), pocDescription).toBeVisible();
+
+      const resourceCheckbox = page.locator(E.MEMBER_RESOURCE_PERMISSION_CHECKBOX);
+      const resourceDescription =
+        'Has permission to resources checkbox and description are displayed and checked by default';
+      await expect(
+        memberDialog.locator("xpath=.//label[normalize-space()='Has permission to resources']"),
+        resourceDescription,
+      ).toBeVisible();
+      await expect(resourceCheckbox.locator('xpath=./ancestor::p-checkbox'), resourceDescription).toBeVisible();
+      await expect(resourceCheckbox, resourceDescription).toBeEnabled();
+      await expect(resourceCheckbox, resourceDescription).toHaveAttribute('aria-checked', 'true');
+      await expect(page.locator(E.MEMBER_RESOURCE_PERMISSION_HELP_TEXT).first(), resourceDescription).toBeVisible();
+
+      const expirationInput = page.locator(E.MEMBER_EXPIRATION_DATE_INPUT);
+      const expirationDescription = 'Expiration Date field and calendar control are displayed';
+      await expect(expirationInput).toBeVisible();
+      await expect(
+        memberDialog.locator("xpath=.//label[normalize-space()='Expiration Date']"),
+        expirationDescription,
+      ).toBeVisible();
+      await expect(expirationInput, expirationDescription).toBeVisible();
+      const calendarButton = page.locator(E.MEMBER_EXPIRATION_DATE_CALENDAR_BUTTON);
+      await expect(calendarButton, expirationDescription).toBeVisible();
+      await expect(calendarButton, expirationDescription).toBeEnabled();
+
+      const saveButton = page.locator(E.MEMBER_SAVE_BUTTON);
+      await expect(saveButton, 'Save button is displayed').toBeVisible();
+      await expect(saveButton, 'Save button is displayed').toBeEnabled();
+
+      await accountInput.pressSequentially('Sakariya');
+      const accountOptions = page.locator(E.MEMBER_ACCOUNT_OPTIONS);
+      await expect(accountOptions).toHaveCount(3);
+      const expectedAccount = 'Sakariya, Dhavalkumar - VA\\OITTAMSAKARD, Dhavalkumar.Sakariya@va.gov';
+      const accountTexts = (await accountOptions.allTextContents()).map((t) => t.trim());
+      const accountIndex = accountTexts.indexOf(expectedAccount);
+      if (accountIndex < 0) {
+        throw new Error('Requested account was not present in the search suggestions.');
+      }
+      const requestedAccountOption = accountOptions.nth(accountIndex);
+      await expect(
+        requestedAccountOption,
+        'Account search displays the requested VA account among three matching options',
+      ).toBeVisible();
+      await requestedAccountOption.click();
+
+      const personaSection = page.locator(E.MEMBER_PERSONA_SECTION).first();
+      const personaSectionDescription = 'Persona section is displayed below Expiration Date after selecting the account';
+      await expect(personaSection, personaSectionDescription).toBeVisible();
+      const expirationBox = await expirationInput.boundingBox();
+      const personaBox = await personaSection.boundingBox();
+      expect(
+        expirationBox !== null && personaBox !== null && expirationBox.y < personaBox.y,
+        personaSectionDescription,
+      ).toBe(true);
+
+      const personaRadios = page.locator(E.MEMBER_PERSONA_RADIOS);
+      const personaDescription =
+        'Persona options None, Viewer, Developer, and Publisher are displayed with None selected by default';
+      await expect(personaRadios, personaDescription).toHaveCount(4);
+      for (const radio of await personaRadios.all()) {
+        await expect(radio, personaDescription).toBeVisible();
+      }
+      const personaNames = ['None', 'Viewer', 'Developer', 'Publisher'];
+      for (let i = 0; i < personaNames.length; i++) {
+        await expect(page.locator(E.memberPersonaFieldset(i)).first(), personaDescription).toContainText(
+          personaNames[i],
+        );
+      }
+      await expect(personaRadios.nth(0), personaDescription).toBeChecked();
+
+      await page.locator(E.MEMBER_POC_CHECKBOX_TARGET).click();
+      await expect(pocCheckbox, 'Is Point of Contact is selected').toHaveAttribute('aria-checked', 'true');
+
+      await clickResiliently(page, E.MEMBER_PUBLISHER_RADIO_TARGET);
+      await expect(page.locator(E.MEMBER_PUBLISHER_RADIO), 'Publisher persona is selected').toBeChecked();
+
+      await saveButton.click();
+      await expect(memberDialog).toBeHidden();
+      const savedMemberRow = page.locator(E.SAVED_MEMBER_ROW).first();
+      const savedMemberDescription =
+        'Saved member row displays Sakariya, Dhavalkumar, VA account, Publisher persona, and email';
+      await expect(savedMemberRow, savedMemberDescription).toBeVisible();
+      for (const text of ['Sakariya, Dhavalkumar', 'VA\\OITTAMSAKARD', 'Publisher', 'Dhavalkumar.Sakariya@va.gov']) {
+        await expect(savedMemberRow, savedMemberDescription).toContainText(text);
+      }
+      await assertPointOfContactIndicator(
+        savedMemberRow,
+        'Saved member row displays the selected Point of Contact indicator',
+      );
+    });
+
+    await test.step('Permissioned Resources', async () => {
+      await page.locator(E.PERMISSIONED_RESOURCES_BUTTON).first().click();
+      await expect(
+        page.locator(E.PERMISSIONED_RESOURCES_HEADING).first(),
+        'Permissioned Resources tab is displayed',
+      ).toBeVisible();
+
+      await page.locator(E.CLOUD_RESOURCES_TAB).first().click();
+      await expect(page.locator(E.environmentButton('Prod')).first()).toBeVisible();
+      const cloudTables = page.locator(E.CLOUD_RESOURCE_ENVIRONMENTS);
+      const cloudDescription = 'Cloud Resources displays Prod, PreProd, and DevTest environment tables';
+      await expect(cloudTables, cloudDescription).toHaveCount(3);
+      for (const env of ['Prod', 'PreProd', 'DevTest']) {
+        await expect(page.locator(E.environmentButton(env)).first(), cloudDescription).toBeVisible();
+      }
+
+      const prodRows = cloudTables.nth(0).locator('tbody tr');
+      const prodDescription =
+        'Prod lists Azure Data Lake Storage and Azure Databricks resources with the expected dependency';
+      await expect(prodRows, prodDescription).toHaveCount(2);
+      await expect(prodRows.nth(0), prodDescription).toContainText('vac20cngasa201cTBD');
+      await expect(prodRows.nth(0), prodDescription).toContainText('Azure Data Lake Storage');
+      await expect(prodRows.nth(1), prodDescription).toContainText('vac20cngbrk201cTBD');
+      await expect(prodRows.nth(1), prodDescription).toContainText('Azure Databricks');
+      await expect(prodRows.nth(1), prodDescription).toContainText('vac20cngasa201cTBD');
+      for (const environmentIndex of [1, 2]) {
+        const description = `${environmentIndex === 1 ? 'PreProd' : 'DevTest'} has the Resource Type column and no resource entries`;
+        await expect(cloudTables.nth(environmentIndex), description).toContainText('Resource Type');
+        await expect(cloudTables.nth(environmentIndex).locator('tbody tr'), description).toHaveCount(0);
+      }
+
+      await page.locator(E.ONPREM_RESOURCES_TAB).first().click();
+      const onPremContent = page.locator(E.ONPREM_RESOURCES_CONTENT).first();
+      await expect(onPremContent, 'OnPrem Resources tab is displayed').toBeVisible();
+      await expect(page.locator(E.ONPREM_RESOURCES_TAB).first(), 'OnPrem Resources tab is displayed').toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      const onPremDescription =
+        'OnPrem Resources displays the Power BI LEAF request instructions and no-resources message';
+      await expect(page.locator(E.ONPREM_NO_RESOURCES_MESSAGE).first(), onPremDescription).toBeVisible();
+      await expect(page.locator(E.ONPREM_LEAF_REQUEST_LINK).first(), onPremDescription).toBeVisible();
+      await expect(
+        onPremContent.locator('select, p-dropdown'),
+        'OnPrem Resources has no resource-add dropdown options available',
+      ).toHaveCount(0);
+
+      await next().click();
+      const confirmationDescription =
+        'Members confirmation dialog warns that the request has only one workgroup member';
+      await expect(page.locator(E.MEMBERS_CONFIRMATION_DIALOG).first(), confirmationDescription).toBeVisible();
+      await expect(page.locator(E.MEMBERS_CONFIRMATION_MESSAGE).first(), confirmationDescription).toBeVisible();
+      const confirmationYes = page.locator(E.MEMBERS_CONFIRMATION_YES_BUTTON).first();
+      await expect(confirmationYes, confirmationDescription).toBeVisible();
+      await confirmationYes.click();
+      await expect(page.locator(E.MEMBERS_CONFIRMATION_DIALOG)).toHaveCount(0);
+    });
+
+    await test.step('Supporting Documents', async () => {
+      const supportingStep = page
+        .locator(`${E.SUPPORTING_DOCUMENTS_HEADING}:visible`)
+        .filter({ hasText: 'Supporting Documents' })
+        .first();
+      await expect(supportingStep, 'User lands on the Supporting Documents page').toBeVisible();
+      await expect(supportingStep, 'User lands on the Supporting Documents page').toContainText('Supporting Documents');
+
+      const chooseFiles = page.locator(E.SUPPORTING_DOCUMENTS_CHOOSE_FILES_BUTTON);
+      const chooseDescription = 'Choose files control is enabled and limited to PDF files';
+      await expect(chooseFiles, chooseDescription).toBeVisible();
+      await expect(chooseFiles, chooseDescription).toBeEnabled();
+      await expect(page.locator(E.SUPPORTING_DOCUMENTS_PDF_MESSAGE).first(), chooseDescription).toBeVisible();
+      const accepts = await page
+        .locator(E.SUPPORTING_DOCUMENTS_FILE_INPUT)
+        .evaluateAll((inputs) => inputs.map((i) => (i.getAttribute('accept') ?? '').toLowerCase()));
+      expect(
+        accepts.some((a) => a === 'application/pdf' || a === '.pdf'),
+        chooseDescription,
+      ).toBe(true);
+      const clearButton = page.locator(E.SUPPORTING_DOCUMENTS_CLEAR_BUTTON);
+      await expect(clearButton, 'Clear button is displayed and disabled before files are chosen').toBeVisible();
+      await expect(clearButton, 'Clear button is displayed and disabled before files are chosen').toBeDisabled();
+      await next().click();
+    });
+
+    await test.step('Review Changes', async () => {
+      const reviewStep = page
+        .locator(`${E.REVIEW_CHANGES_STEP}:visible`)
+        .filter({ hasText: 'Review Changes' })
+        .first();
+      await expect(reviewStep, 'User lands on the Review Changes page').toBeVisible();
+      await expect(reviewStep, 'User lands on the Review Changes page').toContainText('Review Changes');
+
+      await assertReviewFieldValue(page, 'workgroupType', 'Healthcare Operations');
+      await assertReviewFieldValue(page, 'launchpadType', 'Launchpad');
+      await assertReviewFieldValue(page, 'defaultEnvironment', 'AZEVIP');
+      await assertReviewFieldValue(page, 'secondEnvironment', '');
+      await assertReviewFieldValue(page, 'vaSponsor', 'a');
+      await assertReviewFieldValue(page, 'vaSponsorDescription', 'Automation Test');
+      await assertReviewFieldValue(page, 'workgroupName', `a_${uniqueWorkgroupName}`);
+      await assertReviewFieldValue(page, 'workgroupDescription', 'Test');
+      await assertReviewFieldValue(page, 'azeSubscription', 'CNG');
+      await assertReviewFieldValue(page, 'workgroupStatus', 'Active');
+
+      const cdwDescription = 'Review Changes lists all three selected CDW clearance datasets';
+      await expect(page.locator(E.REVIEW_CDW_FULL).first(), cdwDescription).toBeVisible();
+      await expect(page.locator(E.REVIEW_CDW_SPATIENT).first(), cdwDescription).toBeVisible();
+      await expect(page.locator(E.REVIEW_CDW_SSTAFF).first(), cdwDescription).toBeVisible();
+
+      const reviewedMemberRow = page.locator(E.REVIEW_MEMBER_ROW).first();
+      const reviewedMemberDescription =
+        'Review Changes lists the selected member account, point-of-contact status, Publisher persona, and email';
+      await expect(reviewedMemberRow, reviewedMemberDescription).toBeVisible();
+      for (const text of ['Sakariya, Dhavalkumar', 'VA\\OITTAMSAKARD', 'Publisher', 'Dhavalkumar.Sakariya@va.gov']) {
+        await expect(reviewedMemberRow, reviewedMemberDescription).toContainText(text);
+      }
+      await assertPointOfContactIndicator(reviewedMemberRow, reviewedMemberDescription);
+
+      const reviewedCloudTables = page.locator(E.REVIEW_CLOUD_RESOURCE_TABLES);
+      const reviewedCloudDescription =
+        'Review Changes includes the Prod cloud resources and empty PreProd and DevTest resource tables';
+      await expect(reviewedCloudTables, reviewedCloudDescription).toHaveCount(3);
+      for (const text of [
+        'vac20cngasa201cTBD',
+        'Azure Data Lake Storage',
+        'vac20cngbrk201cTBD',
+        'Azure Databricks',
+      ]) {
+        await expect(reviewedCloudTables.nth(0), reviewedCloudDescription).toContainText(text);
+      }
+      await expect(reviewedCloudTables.nth(1).locator('tbody tr'), reviewedCloudDescription).toHaveCount(0);
+      await expect(reviewedCloudTables.nth(2).locator('tbody tr'), reviewedCloudDescription).toHaveCount(0);
+      const noneDescription = 'Review Changes confirms there are no utility accounts or supporting documents';
+      await expect(page.locator(E.REVIEW_NO_UTILITY_ACCOUNTS).first(), noneDescription).toBeVisible();
+      await expect(page.locator(E.REVIEW_NO_DOCUMENTS).first(), noneDescription).toBeVisible();
+      await page.locator(E.REVIEW_SUBMIT_BUTTON).click();
+    });
+
+    await test.step('Edit Workgroup after submission', async () => {
+      const editHeading = page.locator(E.EDIT_WORKGROUP_HEADING).first();
+      await expect(editHeading, 'Submitting the workgroup opens its Edit Workgroup page').toBeVisible();
+      await expect(editHeading, 'Submitting the workgroup opens its Edit Workgroup page').toContainText(
+        `a_${uniqueWorkgroupName}`,
+      );
+      await expect(page.locator(E.WORKGROUP_STATUS_READONLY).first()).toBeVisible();
+      await expect(
+        page.locator(E.EDIT_BASIC_INFO_HEADING).first(),
+        'Edit Workgroup Basic Info section is displayed',
+      ).toBeVisible();
+
+      await assertEditFieldValue(page, 'workgroupType', 'Healthcare Operations');
+      await assertEditFieldValue(page, 'launchpadType', 'Launchpad');
+      await assertEditFieldValue(page, 'defaultEnvironment', 'AZEVIP');
+      await assertEditFieldValue(page, 'workgroupStatus', 'Requested');
+
+      const pendingMessage =
+        'Since there is a pending request associated with this workgroup, some of the changes made and/or resources requested as well as some operations will not be available until the request is processed or withdrawn.';
+      const banner = page.locator(E.PENDING_REQUEST_BANNER);
+      await expect(banner, `Yellow banner displays: "${pendingMessage}"`).toBeVisible();
+      await expect(banner, `Yellow banner displays: "${pendingMessage}"`).toContainText(pendingMessage);
+
+      const goToRequest = page.locator(E.GO_TO_REQUEST_BUTTON).first();
+      const reportIssue = page.locator(E.REPORT_ISSUE_BUTTON).first();
+      const buttonsDescription = 'Go to Request and Report Issue buttons are displayed and enabled';
+      await expect(goToRequest, buttonsDescription).toBeVisible();
+      await expect(goToRequest, buttonsDescription).toBeEnabled();
+      await expect(reportIssue, buttonsDescription).toBeVisible();
+      await expect(reportIssue, buttonsDescription).toBeEnabled();
+      await goToRequest.click();
+    });
+
+    await test.step('Request details and associated tasks', async () => {
+      await expect(page).toHaveURL(/\/App\/request\/edit\//);
+      const requestDetailsTab = page.locator(E.REQUEST_DETAILS_TAB).first();
+      await expect(requestDetailsTab, 'Request Details tab is displayed').toBeVisible();
+      await expect(requestDetailsTab, 'Request Details tab is displayed').toHaveAttribute('aria-selected', 'true');
+      await expect(
+        page.locator(E.REQUEST_DETAILS_LAUNCHPAD_TYPE_VALUE).first(),
+        'Request Details displays Launchpad Type as Launchpad',
+      ).toHaveText('Launchpad');
+
+      const associatedTasksTab = page.locator(E.ASSOCIATED_TASKS_TAB).first();
+      await associatedTasksTab.click();
+      await expect(associatedTasksTab).toHaveAttribute('aria-selected', 'true');
+      await expect(page.locator(E.ASSOCIATED_TASKS_TABLE).first()).toBeVisible();
+      await expect(page.locator(E.ASSOCIATED_TASKS_TABLE).locator('tbody tr')).toHaveCount(9);
+
+      const expectedTaskTypes = [
+        'CreateWorkgroup',
+        'AddWorkgroupMember',
+        'AddPersonaMembership',
+        'CreateAzureDataLakeStorage',
+        'CreateAzureDatabricks',
+        'AddWorkgroupClearance',
+        'AddWorkgroupClearance',
+        'AddWorkgroupClearance',
+        'AddPersonaGroup',
+      ];
+      const submitted = await readTaskTypesAndStatuses(page);
+      const submittedDescription =
+        'These nine Associated Tasks have status Submitted: CreateWorkgroup, AddWorkgroupMember, AddPersonaMembership, CreateAzureDataLakeStorage, CreateAzureDatabricks, AddWorkgroupClearance (3 tasks), and AddPersonaGroup';
+      expect([...submitted.types].sort(), submittedDescription).toEqual([...expectedTaskTypes].sort());
+      expect(submitted.statuses, submittedDescription).toEqual(Array(9).fill('Submitted'));
+
+      await page.locator(E.PROCESS_REQUEST_BUTTON).first().click();
+      requestProcessedAt = Date.now();
+      const processedSuccessMessage = 'The request was successfully processed.';
+
+      const expectedComplete = [
+        'CreateWorkgroup',
+        'AddWorkgroupMember',
+        'AddPersonaMembership',
+        'AddWorkgroupClearance',
+        'AddWorkgroupClearance',
+        'AddWorkgroupClearance',
+      ].sort();
+      const expectedAssigned = [...EXPECTED_ASSIGNED_TASK_TYPES].sort();
+      await expect
+        .poll(
+          async () => {
+            const tasks = await readTaskTypesAndStatuses(page);
+            if (tasks.types.length !== 9) return null;
+            return { complete: tasksWithStatus(tasks, 'Complete'), assigned: tasksWithStatus(tasks, 'Assigned') };
+          },
+          { timeout: 120_000 },
+        )
+        .toEqual({ complete: expectedComplete, assigned: expectedAssigned });
+      const processed = await readTaskTypesAndStatuses(page);
+      expect(
+        tasksWithStatus(processed, 'Complete'),
+        'These tasks are in Complete status: CreateWorkgroup, AddWorkgroupMember, AddPersonaMembership, and AddWorkgroupClearance (3 tasks)',
+      ).toEqual(expectedComplete);
+      expect(
+        tasksWithStatus(processed, 'Assigned'),
+        'These tasks are in Assigned status: CreateAzureDataLakeStorage, CreateAzureDatabricks, and AddPersonaGroup',
+      ).toEqual(expectedAssigned);
+
+      await expect(page.locator(E.REQUEST_PROCESSED_SUCCESS_TOAST)).toBeVisible();
+      await expect(page.locator(E.REQUEST_PROCESSED_SUCCESS_TOAST), processedSuccessMessage).toContainText(
+        processedSuccessMessage,
+      );
+    });
+
+    await test.step('Provisioner Tasks', async () => {
+      await page.getByText('Provision Resources', { exact: true }).click();
+      await expect(page).toHaveURL(/\/App\/task/);
+      await expect(page.locator(E.TASKS_HEADING).first(), 'Tasks page is displayed').toBeVisible();
+
+      const provisionerTab = page.locator(E.PROVISIONER_TASKS_TAB).first();
+      await expect(provisionerTab).toBeEnabled();
+      await provisionerTab.click();
+      await expect(provisionerTab, 'Provisioner Tasks tab is selected').toHaveAttribute('aria-selected', 'true');
+
+      createdWorkgroupName = `a_${uniqueWorkgroupName}`;
+      await filterProvisionerTasks(page, createdWorkgroupName);
+      const taskRows = findWorkgroupTaskRows(page, createdWorkgroupName);
+      const filterDescription = `Filtering by '${createdWorkgroupName}' displays the three expected Provisioner Tasks, all with Assigned status`;
+      await expect(taskRows, filterDescription).toHaveCount(3);
+      const filteredTypes = (await taskRows.locator('td:nth-child(5)').allTextContents()).map((t) => t.trim()).sort();
+      expect(filteredTypes, filterDescription).toEqual([...EXPECTED_ASSIGNED_TASK_TYPES].sort());
+      const filteredStatuses = (await taskRows.locator('td:nth-child(3)').allTextContents()).map((t) => t.trim());
+      expect(filteredStatuses, filterDescription).toEqual(Array(3).fill('Assigned'));
+
+      // Jira tickets take about five minutes to generate, so wait before completing any task.
+      await waitForJiraGeneration(page, createdWorkgroupName, requestProcessedAt);
+      await assertProvisionerTaskStatus(page, createdWorkgroupName, 'AddPersonaGroup', 'JiraPending');
+      await completeProvisionerTask(page, createdWorkgroupName, 'CreateAzureDataLakeStorage', false, 'Assigned');
+      await reopenFilteredProvisionerTasks(page, createdWorkgroupName);
+      await completeProvisionerTask(page, createdWorkgroupName, 'CreateAzureDatabricks', true, 'Assigned');
+      await reopenFilteredProvisionerTasks(page, createdWorkgroupName);
+      await assertProvisionerTaskStatus(page, createdWorkgroupName, 'AddPersonaGroup', 'JiraPending');
+      await completeProvisionerTask(page, createdWorkgroupName, 'AddPersonaGroup', true, 'JiraPending');
+    });
+
+    await test.step('Verify created workgroup details', async () => {
+      await verifyCreatedWorkgroupDetails(page, createdWorkgroupName);
+    });
+
+    await test.step('Delete workgroup and process delete request', async () => {
+      await deleteWorkgroupAndProcessRequest(page, createdWorkgroupName);
+    });
+
+    await test.step('Complete delete request tasks', async () => {
+      await completeDeleteRequestTasks(page, createdWorkgroupName);
+    });
+
+    await test.step('Verify workgroup is no longer listed', async () => {
+      const workgroupDeleted = await verifyWorkgroupNoLongerListed(page, createdWorkgroupName);
+      logJiraLinkSummary();
+      expect(workgroupDeleted, `"${createdWorkgroupName}" LaunchPad workgroup created and deleted successfully`).toBe(
+        true,
+      );
+    });
+  },
+);
