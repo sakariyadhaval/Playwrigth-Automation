@@ -11,3 +11,12 @@ node_modules/
 /.tools/
 /blob-all/
 /final-report/
+*.lock
+process-request.lock
+
+/reports-archive/
+/extent-report/
+/load-results/
+/load-tests/artillery/dist/
+
+/all-results.txt

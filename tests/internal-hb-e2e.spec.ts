@@ -36,6 +36,7 @@ import {
   verifyCreatedWorkgroupDetails,
   verifyWorkgroupNoLongerListed,
   waitForJiraDelay,
+  clickProcessRequest,
 } from './support/helpers';
 
 const EXPECTED_ASSIGNED_TASK_TYPES = INTERNAL_HB_ASSIGNED_TASK_TYPES;
@@ -114,7 +115,7 @@ async function deleteWorkgroupAndProcessRequest(page: Page, workgroupName: strin
     `Delete request tasks display the expected Relevant Param Value and Permission Object (actual=${JSON.stringify(deleteTaskValues)})`,
   ).toBe(true);
 
-  await page.locator(E.PROCESS_REQUEST_BUTTON).first().click();
+  await clickProcessRequest(page);
   const deleteProcessedAt = Date.now();
   const expectedAssigned = [
     'DeleteWorkgroup',
@@ -314,6 +315,12 @@ test(
       await expect(workgroupDescription, "Workgroup Description contains 'Test'").toHaveValue('Test');
 
       await subscriptionDropdown.click();
+      const opened = await page
+        .locator(E.SUBSCRIPTION_OPTIONS)
+        .first()
+        .waitFor({ state: 'visible', timeout: 3000 })
+        .then(() => true, () => false);
+      if (!opened) await subscriptionDropdown.click();
       await clickResiliently(page, E.subscriptionOption('CXI (VDW)'));
       await expect(
         page.locator(E.SUBSCRIPTION_SELECTED_LABEL),
@@ -478,7 +485,7 @@ test(
         for (const column of ['Name', 'Resource Type', 'Dependency']) {
           await expect(cloudTables.nth(environmentIndex), description).toContainText(column);
         }
-        await expect(cloudTables.nth(environmentIndex).locator('tbody tr'), description).toHaveCount(0);
+        await expect(cloudTables.nth(environmentIndex).locator('tbody tr').filter({ hasNotText: 'No resources found' }), description).toHaveCount(0);
       }
 
       const environmentNames = ['Prod', 'PreProd', 'DevTest'];
@@ -686,8 +693,8 @@ test(
       for (const text of ['Azure Data Lake Storage', 'vac20vdwasa201pTBD']) {
         await expect(reviewedCloudTables.nth(0), reviewedCloudDescription).toContainText(text);
       }
-      await expect(reviewedCloudTables.nth(1).locator('tbody tr'), reviewedCloudDescription).toHaveCount(0);
-      await expect(reviewedCloudTables.nth(2).locator('tbody tr'), reviewedCloudDescription).toHaveCount(0);
+      await expect(reviewedCloudTables.nth(1).locator('tbody tr').filter({ hasNotText: 'No resources found' }), reviewedCloudDescription).toHaveCount(0);
+      await expect(reviewedCloudTables.nth(2).locator('tbody tr').filter({ hasNotText: 'No resources found' }), reviewedCloudDescription).toHaveCount(0);
 
       await page.locator(E.REVIEW_ONPREM_RESOURCES_TAB).first().click();
       const reviewedOnPremRow = page.locator(E.REVIEW_ONPREM_DATABASE_ROW).first();
@@ -789,7 +796,7 @@ test(
         `Associated Tasks display the expected Relevant Param Value for each Task Type (actual=${JSON.stringify(actualParamValues)})`,
       ).toEqual(expectedParamValues);
 
-      await page.locator(E.PROCESS_REQUEST_BUTTON).first().click();
+      await clickProcessRequest(page);
       requestProcessedAt = Date.now();
       const processedSuccessMessage = 'The request was successfully processed.';
 

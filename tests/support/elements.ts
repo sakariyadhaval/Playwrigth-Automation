@@ -10,35 +10,36 @@ export const NEW_WORKGROUP_HEADING = xpath(
 export const BASIC_INFO_HEADING = xpath(
             "//*[self::h1 or self::h2 or self::h3 or self::h4 or self::h5][normalize-space()='Basic Info']");
 export const WORKGROUP_TYPE_DROPDOWN =
-            css("p-dropdown[formcontrolname='workgroupType']");
+            css("p-select[formcontrolname='workgroupType'] [role='combobox']");
 export const WORKGROUP_TYPE_SELECTED_LABEL =
-            css("p-dropdown[formcontrolname='workgroupType'] .p-dropdown-label");
+            css("p-select[formcontrolname='workgroupType'] .p-select-label");
 export const WORKGROUP_TYPE_OPTIONS = css("li[role='option']");
 export const LAUNCHPAD_TYPE_RADIOS =
             css("input[type='radio'][name='launchpadType']");
 export const NOT_APPLICABLE_RADIO = id("NotApplicable");
 export const DEFAULT_ENVIRONMENT_DROPDOWN =
-            css("p-dropdown[formcontrolname='defaultEnvironment']");
+            css("p-select[formcontrolname='defaultEnvironment']");
 export const DEFAULT_ENVIRONMENT_SELECTED_LABEL =
-            css("p-dropdown[formcontrolname='defaultEnvironment'] .p-dropdown-label");
+            css("p-select[formcontrolname='defaultEnvironment'] .p-select-label");
 export const SECONDARY_ENVIRONMENT_DROPDOWN =
-            css("p-dropdown[formcontrolname='secondEnvironment']");
+            css("p-select[formcontrolname='secondEnvironment']");
 export const SECONDARY_ENVIRONMENT_SELECTED_LABEL =
-            css("p-dropdown[formcontrolname='secondEnvironment'] .p-dropdown-label");
+            css("p-select[formcontrolname='secondEnvironment'] .p-select-label");
 export const VA_SPONSOR_DROPDOWN =
-            css("p-dropdown[formcontrolname='vaSponsor']");
+            css("p-select[formcontrolname='vaSponsor']");
 export const VA_SPONSOR_INPUT =
-            css("p-dropdown[formcontrolname='vaSponsor'] input.p-dropdown-label");
+            css("p-select[formcontrolname='vaSponsor'] input.p-select-label");
 export const VA_SPONSOR_DESCRIPTION =
             css("textarea[formcontrolname='vaSponsorDescription']");
 export const WORKGROUP_NAME_INPUT = id("workgroupName");
 export const WORKGROUP_NAME_PREFIX =
             xpath("//input[@id='workgroupName']/preceding-sibling::span[normalize-space()='a_']");
 export const SUBSCRIPTION_DROPDOWN =
-            css("p-dropdown[formcontrolname='azeSubscription']");
+            css("p-select[formcontrolname='azeSubscription']");
 export const SUBSCRIPTION_SELECTED_LABEL =
-            css("p-dropdown[formcontrolname='azeSubscription'] .p-dropdown-label");
-export const SUBSCRIPTION_OPTIONS = css("li[role='option']");
+            css("p-select[formcontrolname='azeSubscription'] .p-select-label");
+export const SUBSCRIPTION_OPTIONS =
+            css(".p-select-overlay:has(li[role='option'][aria-label='KSS']) li[role='option']");
 export const WORKGROUP_DESCRIPTION =
             css("textarea[formcontrolname='workgroupDescription']");
 export const NEXT_BUTTON =
@@ -64,13 +65,13 @@ export const CDW_SSTAFF_CHECKBOX =
             css("input[type='checkbox'][value='CDW_SStaff']");
 export const CLEARANCE_CHECKBOXES = css("input[type='checkbox']");
 export const TERMS_AGREEMENT_CHECKBOX =
-            xpath("(//bc-workgroup-clearance//form//p-checkbox)[last()]/div/div[2]");
+            xpath("(//bc-workgroup-clearance//form//p-checkbox)[last()]//input[@type='checkbox']");
 export const TERMS_AGREEMENT_CHECKED_INPUT =
             xpath("(//bc-workgroup-clearance//form//p-checkbox)[last()]//input[@type='checkbox']");
 export const MEMBERS_HEADING =
             xpath("//*[normalize-space()='Members']");
 export const ADD_MEMBER_BUTTON = xpath(
-            "//bc-new-workgroup//bc-workgroup-members/div/div[1]/h4/button");
+            "//bc-new-workgroup//bc-workgroup-members//h4/button[contains(normalize-space(.), 'Add Member')]");
 export const MEMBER_DIALOG = css("p-dialog[role='dialog'] .p-dialog");
 export const MEMBER_DIALOG_TITLE =
             css("p-dialog[role='dialog'] .p-dialog-title");
@@ -81,13 +82,13 @@ export const MEMBER_ACCOUNT_OPTIONS =
 export const MEMBER_POC_CHECKBOX =
             css("p-dialog[role='dialog'] p-checkbox[formcontrolname='isPOC'] input[type='checkbox']");
 export const MEMBER_POC_CHECKBOX_TARGET =
-            css("p-dialog[role='dialog'] p-checkbox[formcontrolname='isPOC'] .p-checkbox-box");
+            css("p-dialog[role='dialog'] p-checkbox[formcontrolname='isPOC'] input[type='checkbox']");
 export const MEMBER_RESOURCE_PERMISSION_CHECKBOX =
             css("p-dialog[role='dialog'] p-checkbox[formcontrolname='isInADGroup'] input[type='checkbox']");
 export const MEMBER_EXPIRATION_DATE_INPUT =
-            css("p-dialog[role='dialog'] p-calendar[formcontrolname='expirationDate'] input");
+            css("p-dialog[role='dialog'] p-datepicker[formcontrolname='expirationDate'] input.p-datepicker-input");
 export const MEMBER_EXPIRATION_DATE_CALENDAR_BUTTON =
-            css("p-dialog[role='dialog'] button[aria-label='Click to open calendar to select date']");
+            css("p-dialog[role='dialog'] button[aria-label='Choose Date']");
 export const MEMBER_SAVE_BUTTON =
             xpath("//p-dialog[@role='dialog']//button[normalize-space()='Save']");
 export const MEMBER_POC_HELP_TEXT = xpath(
@@ -105,28 +106,28 @@ export const WORKGROUP_NAME_FILTER =
 export const MANAGE_WORKGROUPS_TABLE =
             xpath("//table[.//th[normalize-space()='Pending Status'] and .//th[normalize-space()='Type']]");
 export const EDIT_MEMBERS_LINK =
-            xpath("//a[normalize-space()='Members']");
+            xpath("//*[self::a or self::button][normalize-space()='Members']");
 export const EDIT_PERMISSIONED_RESOURCES_LINK =
-            xpath("//a[normalize-space()='Permissioned Resources']");
+            xpath("//*[self::a or self::button][normalize-space()='Permissioned Resources']");
 export const EDIT_MEMBER_ROW =
             xpath("//table[.//th[normalize-space()='Email']]"
                     + "//tr[td[contains(normalize-space(.), 'Dhavalkumar.Sakariya@va.gov')]]");
 export const CLOUD_RESOURCES_TAB =
-            xpath("//a[normalize-space()='Cloud Resources']");
+            xpath("//*[@role='tab'][contains(normalize-space(.), 'Cloud Resources')]");
 export const ONPREM_RESOURCES_TAB =
-            xpath("//a[normalize-space()='OnPrem Resources']");
+            xpath("//*[@role='tab'][contains(normalize-space(.), 'OnPrem Resources')]");
 export const CLOUD_RESOURCE_ENVIRONMENTS =
-            css("p-tabview .p-tabview-panels table");
+            css("p-tabs p-tabpanel.p-tabpanel-active table");
 export const ADD_CLOUD_RESOURCE_INPUTS =
             css("p-autocomplete input[placeholder='Search Resource Type to Add...']");
 export const ONPREM_RESOURCES_CONTENT =
-            css("p-tabview .p-tabview-panels .p-tabview-panel[aria-hidden='false']");
+            css("p-tabs p-tabpanel.p-tabpanel-active");
 export const ONPREM_NO_RESOURCES_MESSAGE =
             xpath("//*[normalize-space()='No resources found.']");
 export const ONPREM_LEAF_REQUEST_LINK =
             xpath("//*[self::a or self::button][contains(normalize-space(), 'Power BI LEAF Requests')]");
 export const SUPPORTING_DOCUMENTS_HEADING =
-            css("li[aria-selected='true']");
+            css("li.p-steps-item-active");
 export const MEMBERS_CONFIRMATION_DIALOG =
             xpath("//*[contains(normalize-space(), 'The request only has one workgroup member')]/ancestor::*[@role='dialog' or contains(@class,'modal')][1]");
 export const MEMBERS_CONFIRMATION_MESSAGE = xpath(
@@ -136,13 +137,13 @@ export const MEMBERS_CONFIRMATION_YES_BUTTON =
 export const SUPPORTING_DOCUMENTS_FILE_INPUT =
             css("input[type='file']");
 export const SUPPORTING_DOCUMENTS_CHOOSE_FILES_BUTTON =
-            xpath("//bc-new-workgroup//bc-workgroup-supporting-documents/div/p-fileupload/div/div[1]/span/span[2]");
+            css("bc-workgroup-supporting-documents p-fileupload button.p-fileupload-choose-button");
 export const SUPPORTING_DOCUMENTS_PDF_MESSAGE =
             xpath("//*[normalize-space()='Pdf files only']");
 export const SUPPORTING_DOCUMENTS_CLEAR_BUTTON =
             xpath("//button[normalize-space()='Clear']");
 export const REVIEW_CHANGES_STEP =
-            css("li[aria-selected='true']");
+            css("li.p-steps-item-active");
 export const REVIEW_CHANGE_CONTENT =
             css("bc-new-workgroup");
 export const REVIEW_MEMBER_ROW =
@@ -171,21 +172,21 @@ export const GO_TO_REQUEST_BUTTON =
 export const REPORT_ISSUE_BUTTON =
             xpath("//*[self::a or self::button][normalize-space()='Report Issue']");
 export const REQUEST_DETAILS_TAB =
-            xpath("//a[normalize-space()='Request Details']");
+            xpath("//*[self::a or self::button or @role='tab'][contains(normalize-space(.), 'Request Details')]");
 export const REQUEST_DETAILS_LAUNCHPAD_TYPE_VALUE =
             xpath("//*[normalize-space()='Launchpad Type:']/following-sibling::*[1]");
 export const ASSOCIATED_TASKS_TAB =
-            xpath("//a[normalize-space()='Associated Tasks']");
+            xpath("//*[self::a or self::button or @role='tab'][contains(normalize-space(.), 'Associated Tasks')]");
 export const ASSOCIATED_TASKS_TABLE =
             xpath("//table[.//th[normalize-space()='Task Type'] and .//th[normalize-space()='Task Status']]");
 export const PROCESS_REQUEST_BUTTON =
             xpath("//button[normalize-space()='Process']");
 export const REQUEST_PROCESSED_SUCCESS_TOAST =
-            xpath("/html/body/app-root/p-toast/div/p-toastitem/div/div/div");
+            css("p-toast .p-toast-message");
 export const TASKS_HEADING =
             xpath("//*[self::h1 or self::h2 or self::h3 or self::h4 or self::h5][normalize-space()='Tasks']");
 export const PROVISIONER_TASKS_TAB =
-            xpath("//*[self::a or self::button][normalize-space()='Provisioner Tasks']");
+            xpath("//*[self::a or self::button or @role='tab'][normalize-space()='Provisioner Tasks']");
 export const TASK_WORKGROUP_NAME_FILTER =
             xpath("//label[contains(normalize-space(), 'Filter by Name')]/following::input[1]");
 export const PROVISIONER_TASK_ROWS =
@@ -209,7 +210,7 @@ export const PERSONA_GROUP_PROVISIONING_CONFIRM_BUTTON =
             xpath("//*[@role='dialog'][.//*[normalize-space()='Provisioning Confirmation']]"
                     + "//button[normalize-space()='Confirm']");
 export const NOTIFY_CUSTOMER_CHECKBOX_CONTROL =
-            xpath("//bc-task-details/div[2]/form/div[4]/p-dialog/div/div/div[2]/div[3]/div/div/label/p-checkbox/div/div[2]/span");
+            xpath("(//bc-task-details//p-dialog//p-checkbox)[1]//input[@type='checkbox']");
 export const TASK_COMPLETION_SUCCESS_MESSAGE =
             xpath("//*[contains(normalize-space(), 'The task was completed.')]");
 export const BACK_TO_TASK_SEARCH_BUTTON =
@@ -263,7 +264,7 @@ export const CDW_DATA_NO_RADIO = clearanceRadio("Are you using CDW Data?", "No")
 export const PATIENT_DATA_YES_RADIO = clearanceRadio("Will Patient identifying data", "Yes");
 export const PATIENT_DATA_NO_RADIO = clearanceRadio("Will Patient identifying data", "No");
 export const TERMS_CHECKBOX_CLICK_TARGET = xpath(
-            "//*[@id=\"main-container\"]/bc-new-workgroup/div[2]/bc-workgroup-clearance/div/form/div[4]/div[2]/p-checkbox/div/div[2]");
+            "(//bc-workgroup-clearance//form//p-checkbox)[last()]//input[@type='checkbox']");
 
 export const environmentOption = (prefix: string) =>
             xpath(`//li[@role='option' and starts-with(normalize-space(.), '${prefix}')]`);
@@ -278,28 +279,27 @@ export const DATA_LAKE_PROD_SAVE_BUTTON = xpath(
             "//*[@role='dialog'][contains(normalize-space(.), 'Azure Data Lake Storage - Prod')]"
             + "//button[normalize-space()='Save']");
 export const ADDED_PROD_RESOURCE_ROW = xpath(
-            "//p-tabview//table[1]//tbody/tr[contains(normalize-space(.), 'Azure Data Lake Storage')]");
+            "//p-tabs//p-tabpanel[contains(@class,'p-tabpanel-active')]//table[1]//tbody/tr[contains(normalize-space(.), 'Azure Data Lake Storage')]");
 export const ONPREM_ACTION_SELECT = xpath(
-            "//p-tabview//div[@role='tabpanel' and not(@aria-hidden='true')]//select");
+            "//p-tabs//p-tabpanel[contains(@class,'p-tabpanel-active')]//select");
 export const WORKGROUP_DATABASE_DIALOG = xpath(
             "//*[@role='dialog'][.//*[normalize-space()='CreateWorkgroupDatabase']]");
 export const WORKGROUP_DATABASE_SAVE_BUTTON = xpath(
             "//*[@role='dialog'][.//*[normalize-space()='CreateWorkgroupDatabase']]//button[normalize-space()='Save']");
 export const MAX_DB_SIZE_INPUT = id("inputMaxDBSize");
 export const ADDED_ONPREM_DATABASE_ROW = xpath(
-            "//p-tabview//div[@role='tabpanel' and not(@aria-hidden='true')]//tbody/tr[td[normalize-space()='WorkgroupDatabase']]");
+            "//p-tabs//p-tabpanel[contains(@class,'p-tabpanel-active')]//tbody/tr[td[normalize-space()='WorkgroupDatabase']]");
 export const UTILITY_ACCOUNTS_BUTTON = xpath("//button[normalize-space()='Utility Accounts']");
 export const UTILITY_ACCOUNTS_HEADING = xpath("//bc-utility-accounts//h4[contains(normalize-space(.), 'Utility Accounts')]");
 export const UTILITY_ACCOUNTS_HEADERS = xpath("//bc-utility-accounts//table//th");
 export const ADD_UTILITY_ACCOUNT_BUTTON = xpath(
-            "//*[@id=\"main-container\"]/bc-new-workgroup/div[2]/bc-workgroup-resources/div/div/div[2]/div"
-            + "/bc-utility-accounts/div/div[1]/h4/div/button/strong");
+            "//bc-utility-accounts//h4//button/strong");
 export const UTILITY_ACCOUNT_OPTIONS = xpath(
             "//bc-utility-accounts//h4//div[contains(@class,'dropdown-menu')]//*[self::a or self::button]");
 export const REVIEW_CLEARANCE_NCDW_NONPHI = xpath(
             "//bc-new-workgroup//*[normalize-space(.)='NCDW_nonPHI']/following-sibling::*[contains(normalize-space(.), 'NOT using PHI Data')]"
             + " | //bc-new-workgroup//*[contains(normalize-space(text()), 'NCDW_nonPHI')]");
-export const REVIEW_ONPREM_RESOURCES_TAB = xpath("//bc-new-workgroup//a[normalize-space()='OnPrem Resources']");
+export const REVIEW_ONPREM_RESOURCES_TAB = xpath("//bc-new-workgroup//*[@role='tab'][contains(normalize-space(.), 'OnPrem Resources')]");
 export const REVIEW_ONPREM_DATABASE_ROW = xpath("//bc-new-workgroup//tbody/tr[td[normalize-space()='WorkgroupDatabase']]");
 export const PREVIOUS_BUTTON_EXACT = xpath("//button[normalize-space()='Previous']");
 export const AZURE_RESOURCE_FORM = xpath("//bc-manage-azure-resource");
@@ -307,11 +307,10 @@ export const DATA_LAKE_STORAGE_SELECT = xpath("//bc-manage-azure-resource/form/d
 export const DATA_FACTORY_INSTANCE_SELECT = id("datafactory_instance");
 export const DIALOG_SAVE_BUTTON = xpath("//div[@role='dialog']//button[normalize-space()='Save']");
 export const DATA_FACTORY_ROW = xpath(
-            "(//p-tabview//table)[1]//tbody/tr[td[normalize-space()='Azure Data Factory']]");
+            "(//p-tabs//p-tabpanel[contains(@class,'p-tabpanel-active')]//table)[1]//tbody/tr[td[normalize-space()='Azure Data Factory']]");
 
 export const UTILITY_DIALOG_SAVE_BUTTON = xpath(
-            "//*[@id=\"main-container\"]/bc-new-workgroup/div[2]/bc-workgroup-resources/div/div/div[2]/div"
-            + "/bc-utility-accounts/p-dialog/div/div/div[3]/p-footer/div/button[1]");
+            "//bc-utility-accounts//p-dialog//button[normalize-space()='Save']");
 export const utilityAccountMenuOption = (name: string) => xpath(
             "//bc-utility-accounts//h4//div[contains(@class,'dropdown-menu')]"
             + `//*[self::a or self::button][normalize-space()='${name}']`);
@@ -400,7 +399,7 @@ export const REVIEW_UTILITY_TABLE_ROWS = xpath(
 export const reviewUtilityAccountRowByAdAccount = (adAccount: string) => xpath(
             "//bc-new-workgroup//table[.//th[contains(normalize-space(),'AD Account')]]"
             + `//tbody/tr[td[normalize-space()='${adAccount}']]`);
-export const SUPPORTING_DOCUMENTS_TAB = xpath("//a[normalize-space()='Supporting Documents']");
+export const SUPPORTING_DOCUMENTS_TAB = xpath("//*[self::a or self::button or @role='tab'][contains(normalize-space(.), 'Supporting Documents')]");
 export const supportingDocumentLink = (fileName: string) => xpath(`//table//a[normalize-space()='${fileName}']`);
 export const supportingDocumentRow = (fileName: string) => xpath(`//table//tr[.//a[normalize-space()='${fileName}']]`);
 export const VIEW_IN_FOLDER_LINK = xpath("//table[.//th[contains(normalize-space(),'File Name')]]//th[1]//a");
@@ -414,6 +413,6 @@ export const APPROVE_REJECT_DIALOG = xpath("//*[@role='dialog'][contains(normali
 export const APPROVE_REJECT_APPROVED_OPTION = xpath(
             "//*[@role='dialog']//*[self::label or self::span][starts-with(normalize-space(.),'Approved')]");
 export const APPROVE_REJECT_OK_BUTTON = xpath("//*[@role='dialog']//button[normalize-space()='Ok']");
-export const ALL_TASKS_TAB = xpath("//a[normalize-space()='All Tasks']");
+export const ALL_TASKS_TAB = xpath("//*[self::a or self::button or @role='tab'][contains(normalize-space(.), 'All Tasks')]");
 export const ALL_TASKS_ROWS = xpath("//table[.//th[contains(normalize-space(),'Task Type')]]//tbody/tr[td]");
 export const EDIT_WORKGROUP_DATABASE_TEXT = xpath("//*[contains(normalize-space(text()),'WorkgroupDatabase')]");

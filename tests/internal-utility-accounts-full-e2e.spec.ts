@@ -36,6 +36,7 @@ import {
   TaskRowValues,
   VA_ACCOUNT,
   verifyWorkgroupNoLongerListed,
+  clickProcessRequest,
 } from './support/helpers';
 
 const nameOf = (adAccount: string) => adAccount.substring(adAccount.indexOf('\\') + 1);
@@ -46,23 +47,27 @@ const JUSTIFICATION_PDF = path.join(__dirname, 'fixtures', 'test-justification.p
 const taskSummary = (rows: TaskRowValues[]) =>
   rows.map((r) => `${r.type}|${r.paramValue.replace(/\s+/g, '')}|${r.permissionObject}|${r.status}`).sort();
 
-function sendKeysToForegroundWindow(keys: string) {
-  execFileSync('powershell', [
-    '-NoProfile',
-    '-Command',
-    `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${keys}')`,
-  ]);
+const SMARTCARD_SCRIPT = path.join(__dirname, 'support', 'smartcard.ps1');
+
+// Inputs go through env vars so the PIN is never shown in the process list.
+function runSmartCardScript(action: 'cert' | 'pin', env: Record<string, string>) {
+  const output = execFileSync(
+    'powershell',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', SMARTCARD_SCRIPT],
+    { env: { ...process.env, PW_SC_ACTION: action, ...env }, encoding: 'utf8' },
+  );
+  console.log(output.trim());
 }
 
-// The certificate and PIN prompts are native OS dialogs, so they are driven with keystrokes like the Java Robot.
+// The certificate picker and PIN prompt are native windows, so they are driven through Windows UI Automation.
 async function completeSmartCardPrompts(page: Page) {
+  // The URL only changes to certauth after a certificate is chosen, so wait for the page text instead.
   try {
-    await page.waitForURL(/certauth/, { timeout: 60_000 });
+    await page.getByText('Sign in with your certificate').first().waitFor({ state: 'visible', timeout: 60_000 });
   } catch {
     return;
   }
-  await delay(4000);
-  sendKeysToForegroundWindow('{ENTER}');
+  runSmartCardScript('cert', { PW_SC_CERT: process.env.SMARTCARD_CERT ?? 'Affiliate' });
   const pin = process.env.SMARTCARD_PIN;
   if (!pin || pin.trim() === '') {
     console.log('SMARTCARD_PIN is not set, so the PIN must be entered manually.');
@@ -72,8 +77,7 @@ async function completeSmartCardPrompts(page: Page) {
     console.log('SMARTCARD_PIN must contain digits only, so the PIN must be entered manually.');
     return;
   }
-  await delay(4000);
-  sendKeysToForegroundWindow(`${pin}{ENTER}`);
+  runSmartCardScript('pin', { PW_SC_PIN: pin });
 }
 
 async function clickVisibleMenuItem(page: Page, label: string) {
@@ -833,25 +837,43 @@ test(
 
       const viewInFolderLink = page.locator(E.VIEW_IN_FOLDER_LINK).first();
       await viewInFolderLink.scrollIntoViewIfNeeded();
-      const [sharePoint] = await Promise.all([page.context().waitForEvent('page'), viewInFolderLink.click()]);
+      let [sharePoint] = await Promise.all([page.context().waitForEvent('page'), viewInFolderLink.click()]);
 
       try {
         await sharePoint.waitForURL(/login\.microsoftonline\.com|sharepoint\.com/, { timeout: 30_000 });
         if (sharePoint.url().includes('login.microsoftonline.com')) {
-          await sharePoint.locator(E.SIGN_IN_EMAIL_INPUT).first().fill('dhavalkumar.sakariya@va.gov');
-          await sharePoint.locator(E.SIGN_IN_NEXT_BUTTON).first().click();
-          await completeSmartCardPrompts(sharePoint);
+          // Microsoft can skip the email page and go straight to the certificate prompt.
+          const emailInput = sharePoint.locator(E.SIGN_IN_EMAIL_INPUT).first();
+          if (await emailInput.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true, () => false)) {
+            await emailInput.fill('dhavalkumar.sakariya@va.gov');
+            await sharePoint.locator(E.SIGN_IN_NEXT_BUTTON).first().click();
+          }
+          if (process.env.SMARTCARD_PIN) {
+            await completeSmartCardPrompts(sharePoint);
+          } else {
+            console.log('Select the certificate and enter the smart card PIN manually.');
+          }
         }
-      } catch {
-        // Fall through; the check below reports the current URL.
-      }
-      try {
-        // The rest of the sign-in is manual, so allow time to finish it.
-        await sharePoint.waitForURL(/sharepoint\.com/, { timeout: 5 * 60 * 1000 });
       } catch (e) {
-        await sharePoint.screenshot({ path: testInfo.outputPath('debug-sharepoint.png') }).catch(() => undefined);
-        throw new Error(`SharePoint did not open; current URL is ${sharePoint.url()}`, { cause: e });
+        console.log(`Automatic SharePoint sign-in failed; finish it manually. ${e}`);
       }
+      // Sign-in can replace or close the original tab, so pick up whichever open tab reaches SharePoint.
+      const findSharePointTab = () =>
+        page.context().pages().find((p) => !p.isClosed() && /sharepoint\.com/.test(p.url()));
+      let sharePointTab: Page | undefined;
+      const deadline = Date.now() + 5 * 60 * 1000;
+      while (!(sharePointTab = findSharePointTab()) && Date.now() < deadline) {
+        await delay(1000);
+      }
+      if (!sharePointTab) {
+        if (!sharePoint.isClosed()) {
+          await sharePoint.screenshot({ path: testInfo.outputPath('debug-sharepoint.png') }).catch(() => undefined);
+        }
+        throw new Error(`SharePoint did not open; current URL is ${sharePoint.isClosed() ? '(tab closed)' : sharePoint.url()}`);
+      }
+      sharePoint = sharePointTab;
+      await sharePoint.bringToFront();
+      await sharePoint.waitForLoadState('domcontentloaded');
       expect(sharePoint.url(), 'View in Folder opens the SharePoint site').toContain('sharepoint.com');
 
       const documentRow = sharePoint.locator(E.sharePointDocumentRow(justificationFileName)).first();
@@ -882,7 +904,7 @@ test(
     });
 
     await test.step('Process the request and verify tasks', async () => {
-      await page.locator(E.PROCESS_REQUEST_BUTTON).first().click();
+      await clickProcessRequest(page);
       const processedSuccessMessage = 'The request was successfully processed.';
 
       const expectedProcessedTasks = [
@@ -1353,7 +1375,7 @@ test(
       ).toBe(true);
       const deleteTaskCount = deleteSubmittedRows.length;
 
-      await page.locator(E.PROCESS_REQUEST_BUTTON).first().click();
+      await clickProcessRequest(page);
       await expect
         .poll(async () => {
           const rows = await readTaskRowValues(page);

@@ -93,7 +93,7 @@ test(
       await expect(page.locator(E.SECONDARY_ENVIRONMENT_SELECTED_LABEL)).toContainText('None');
       await assertDisabledDropdown(page, E.DEFAULT_ENVIRONMENT_DROPDOWN, 'Default Environment dropdown is disabled');
       await expect(
-        page.locator(`${E.SECONDARY_ENVIRONMENT_DROPDOWN} .p-dropdown`),
+        page.locator(E.SECONDARY_ENVIRONMENT_DROPDOWN),
         'Secondary Environment dropdown is enabled',
       ).not.toHaveClass(/p-disabled/);
       await expect(
@@ -132,7 +132,7 @@ test(
       const subscriptionNames = (await page.locator(`${E.SUBSCRIPTION_OPTIONS}:visible`).allTextContents()).map((t) =>
         t.trim(),
       );
-      expect(subscriptionNames.length === 3, 'Subscription dropdown displays exactly three options').toBe(true);
+      expect(subscriptionNames.length === 3, `Subscription dropdown displays exactly three options (found: ${JSON.stringify(subscriptionNames)})`).toBe(true);
       expect(
         ['CNG', 'CDW', 'KSS'].every((n) => subscriptionNames.includes(n)),
         'Subscription dropdown displays CNG, CDW, and KSS',
@@ -325,7 +325,7 @@ test(
       for (const environmentIndex of [1, 2]) {
         const description = `${environmentIndex === 1 ? 'PreProd' : 'DevTest'} has the Resource Type column and no resource entries`;
         await expect(cloudTables().nth(environmentIndex), description).toContainText('Resource Type');
-        await expect(cloudTables().nth(environmentIndex).locator('tbody tr'), description).toHaveCount(0);
+        await expect(cloudTables().nth(environmentIndex).locator('tbody tr').filter({ hasNotText: 'No resources found' }), description).toHaveCount(0);
       }
 
       await page
@@ -478,7 +478,7 @@ test(
       );
       for (const environmentIndex of [1, 2]) {
         await expect(
-          cloudTables().nth(environmentIndex).locator('tbody tr'),
+          cloudTables().nth(environmentIndex).locator('tbody tr').filter({ hasNotText: 'No resources found' }),
           `${environmentIndex === 1 ? 'PreProd' : 'DevTest'} has no resource entries`,
         ).toHaveCount(0);
       }

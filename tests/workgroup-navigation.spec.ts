@@ -10,8 +10,8 @@ async function assertFieldDisplayed(page: Page, name: string, control: string) {
 
 async function assertDisabledDropdown(page: Page, dropdown: string) {
   const root = page.locator(dropdown);
-  await expect(root.locator('.p-dropdown')).toHaveClass(/p-disabled/);
-  await expect(root.locator('input[disabled]')).toBeDisabled();
+  await expect(root).toHaveClass(/p-disabled/);
+  await expect(root.locator("[role='combobox']")).toBeDisabled();
 }
 
 test('Open Add Workgroup Page: verify the New Workgroup page, Basic Info section, and all workgroup type options', async ({ page }) => {

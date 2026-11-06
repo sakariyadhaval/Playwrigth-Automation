@@ -35,6 +35,7 @@ import {
   toValueMap,
   VA_ACCOUNT,
   verifyWorkgroupNoLongerListed,
+  clickProcessRequest,
 } from './support/helpers';
 
 const nameOf = (adAccount: string) => adAccount.substring(adAccount.indexOf('\\') + 1);
@@ -586,7 +587,7 @@ test(
         `Associated Tasks display the expected Relevant Param Value for each Task Type (actual=${JSON.stringify(actualParamValues)})`,
       ).toEqual(expectedParamValues);
 
-      await page.locator(E.PROCESS_REQUEST_BUTTON).first().click();
+      await clickProcessRequest(page);
       const processedSuccessMessage = 'The request was successfully processed.';
 
       const expectedComplete = ['CreateWorkgroup', 'AddWorkgroupMember', 'AddWorkgroupClearance'].sort();
@@ -978,7 +979,7 @@ test(
         `Delete request tasks display the expected Relevant Param Value and Permission Object (actual=${JSON.stringify(deleteTaskValues)})`,
       ).toEqual(expectedDeleteValues);
 
-      await page.locator(E.PROCESS_REQUEST_BUTTON).first().click();
+      await clickProcessRequest(page);
       const deleteCompleteTypes = ['RemoveWorkgroupClearance', 'RemoveWorkgroupMember'];
       const deleteAssignedTypes = ['DeleteWorkgroup', 'RemoveETLAccount', 'RemoveAppAccount'];
       let lastSeen: TaskList = { types: [], statuses: [] };

@@ -10,7 +10,7 @@ export default class OpenReportReporter implements Reporter {
 
   async onExit() {
     if (process.env.CI || process.env.NO_OPEN_REPORT) return;
-    const report = path.resolve('playwright-report', 'index.html');
+    const report = path.resolve(process.env.EXTENT_REPORT_DIR ?? 'extent-report', 'index.html');
     spawn('cmd', ['/c', 'start', '""', report], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   }
 

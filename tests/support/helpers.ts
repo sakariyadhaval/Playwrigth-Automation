@@ -11,19 +11,40 @@ export function info(description: string) {
   test.info().annotations.push({ type: 'info', description });
 }
 
-// Persisted across runs in workgroup-counter.txt at the project root.
+// Persisted across runs in workgroup-counter.txt at the project root; a lock file keeps parallel workers from reusing a number.
 export function nextWorkgroupSequence(counterFileName = 'workgroup-counter.txt', wrapAt?: number): number {
   const counterFile = path.join(process.cwd(), counterFileName);
-  let next = 1;
-  if (fs.existsSync(counterFile)) {
-    const current = parseInt(fs.readFileSync(counterFile, 'utf8').trim(), 10);
-    if (Number.isNaN(current)) {
-      throw new Error(`Unable to update workgroup counter file ${counterFile}`);
+  const lockFile = `${counterFile}.lock`;
+  const sleeper = new Int32Array(new SharedArrayBuffer(4));
+  let lockFd: number | undefined;
+  for (let attempt = 0; attempt < 200 && lockFd === undefined; attempt++) {
+    try {
+      lockFd = fs.openSync(lockFile, 'wx');
+    } catch {
+      try {
+        if (Date.now() - fs.statSync(lockFile).mtimeMs > 10_000) fs.unlinkSync(lockFile);
+      } catch {
+        // Lock was released between the checks.
+      }
+      Atomics.wait(sleeper, 0, 0, 50);
     }
-    next = wrapAt ? (current % wrapAt) + 1 : current + 1;
   }
-  fs.writeFileSync(counterFile, String(next));
-  return next;
+  if (lockFd === undefined) throw new Error(`Unable to lock workgroup counter file ${counterFile}`);
+  try {
+    let next = 1;
+    if (fs.existsSync(counterFile)) {
+      const current = parseInt(fs.readFileSync(counterFile, 'utf8').trim(), 10);
+      if (Number.isNaN(current)) {
+        throw new Error(`Unable to update workgroup counter file ${counterFile}`);
+      }
+      next = wrapAt ? (current % wrapAt) + 1 : current + 1;
+    }
+    fs.writeFileSync(counterFile, String(next));
+    return next;
+  } finally {
+    fs.closeSync(lockFd);
+    fs.unlinkSync(lockFile);
+  }
 }
 
 export async function clickResiliently(page: Page, selector: string) {
@@ -44,6 +65,31 @@ export async function clickResiliently(page: Page, selector: string) {
 export async function waitForDialogMaskToClear(page: Page) {
   // Fall through on timeout; clickBackToTaskSearch handles an overlay still intercepting clicks.
   await expect(page.locator(`${E.DIALOG_MASK}:visible`)).toHaveCount(0, { timeout: 60_000 }).catch(() => undefined);
+}
+
+// Processing requests concurrently deadlocks the BaseCamp database, so workers take turns via a lock file.
+export async function clickProcessRequest(page: Page) {
+  const lockFile = path.join(process.cwd(), 'process-request.lock');
+  let acquired = false;
+  for (let attempt = 0; attempt < 600 && !acquired; attempt++) {
+    try {
+      fs.closeSync(fs.openSync(lockFile, 'wx'));
+      acquired = true;
+    } catch {
+      try {
+        if (Date.now() - fs.statSync(lockFile).mtimeMs > 120_000) fs.unlinkSync(lockFile);
+      } catch {
+        // Lock was released between the checks.
+      }
+      await delay(1_000);
+    }
+  }
+  try {
+    await page.locator(E.PROCESS_REQUEST_BUTTON).first().click();
+    await page.locator(E.REQUEST_PROCESSED_SUCCESS_TOAST).waitFor({ state: 'visible', timeout: 60_000 }).catch(() => undefined);
+  } finally {
+    if (acquired) fs.rmSync(lockFile, { force: true });
+  }
 }
 
 export async function clickBackToTaskSearch(page: Page) {
@@ -80,8 +126,8 @@ export async function assertWorkgroupTypeOptionDisplayed(page: Page, optionName:
 
 export async function assertDisabledDropdown(page: Page, dropdown: string, description?: string) {
   const root = page.locator(dropdown);
-  await expect(root.locator('.p-dropdown'), description).toHaveClass(/p-disabled/);
-  await expect(root.locator('input[disabled]'), description).toBeDisabled();
+  await expect(root, description).toHaveClass(/p-disabled/);
+  await expect(root.locator("[role='combobox']"), description).toBeDisabled();
 }
 
 export async function assertValidationMessageDisplayed(page: Page, selector: string) {
@@ -180,9 +226,9 @@ export async function softCheckAdGroupName(page: Page, expectedValue: string) {
 export async function assertDropdownEditable(page: Page, dropdownSelector: string, fieldName: string) {
   const dropdown = page.locator(dropdownSelector);
   await expect(dropdown).toBeVisible();
-  const control = dropdown.locator('.p-dropdown');
-  const trigger = dropdown.locator('.p-dropdown-trigger');
-  const label = dropdown.locator('.p-dropdown-label');
+  const control = dropdown;
+  const trigger = dropdown.locator('.p-select-dropdown');
+  const label = dropdown.locator('.p-select-label');
   const selectedValue = ((await label.textContent()) ?? '').trim();
 
   const editableDesc = `${fieldName} dropdown is enabled and editable`;
@@ -309,9 +355,9 @@ export async function completeProvisionerTask(
   const completionDialog = page.locator(E.completionDialog(taskType)).first();
   await expect(completionDialog).toBeVisible();
   const notify = page.locator(E.NOTIFY_CUSTOMER_CHECKBOX_CONTROL);
-  await expect(notify, `${taskType} completion dialog has Notify Customer selected by default`).toHaveClass(/pi-check/);
+  await expect(notify, `${taskType} completion dialog has Notify Customer selected by default`).toBeChecked();
   await notify.click();
-  await expect(notify).not.toHaveClass(/pi-check/);
+  await expect(notify).not.toBeChecked();
   const comments = completionDialog.locator('xpath=.//textarea');
   await comments.fill('Testing');
   await expect(comments, `${taskType} completion comments contain Testing`).toHaveValue('Testing');
@@ -679,7 +725,7 @@ export async function completeRemovalTask(
   const notifyCheckbox = page.locator(`xpath=(${dialogXpath}//p-checkbox)[1]`);
   await expect(notifyCheckbox).toBeVisible();
   if (await isPrimeCheckboxChecked(notifyCheckbox)) {
-    await notifyCheckbox.locator('.p-checkbox-box').click();
+    await notifyCheckbox.locator('input.p-checkbox-input').click();
   }
   let notifyUnchecked: boolean;
   try {

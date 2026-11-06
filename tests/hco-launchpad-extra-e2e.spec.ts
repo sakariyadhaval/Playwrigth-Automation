@@ -29,6 +29,7 @@ import {
   verifyCreatedWorkgroupDetails,
   verifyWorkgroupNoLongerListed,
   waitForJiraDelay,
+  clickProcessRequest,
 } from './support/helpers';
 
 const EXPECTED_ASSIGNED_TASK_TYPES = ['CreateAzureDataLakeStorage', 'CreateAzureDatabricks', 'AddPersonaGroup'];
@@ -100,7 +101,7 @@ async function deleteWorkgroupAndProcessRequest(page: Page, workgroupName: strin
   expect([...submitted.types].sort(), submittedDescription).toEqual([...expectedTaskTypes].sort());
   expect(submitted.statuses.every((status) => status === 'Submitted'), submittedDescription).toBe(true);
 
-  await page.locator(E.PROCESS_REQUEST_BUTTON).first().click();
+  await clickProcessRequest(page);
   const deleteProcessedAt = Date.now();
   const expectedAssigned = [
     'DeleteWorkgroup',
@@ -212,7 +213,7 @@ test(
       await expect(page.locator(E.SECONDARY_ENVIRONMENT_SELECTED_LABEL)).toContainText('None');
       await assertDisabledDropdown(page, E.DEFAULT_ENVIRONMENT_DROPDOWN, 'Default Environment dropdown is disabled');
       await expect(
-        page.locator(`${E.SECONDARY_ENVIRONMENT_DROPDOWN} .p-dropdown`),
+        page.locator(E.SECONDARY_ENVIRONMENT_DROPDOWN),
         'Secondary Environment dropdown is enabled',
       ).not.toHaveClass(/p-disabled/);
       await expect(
@@ -445,7 +446,7 @@ test(
       for (const environmentIndex of [1, 2]) {
         const description = `${environmentIndex === 1 ? 'PreProd' : 'DevTest'} has the Resource Type column and no resource entries`;
         await expect(cloudTables.nth(environmentIndex), description).toContainText('Resource Type');
-        await expect(cloudTables.nth(environmentIndex).locator('tbody tr'), description).toHaveCount(0);
+        await expect(cloudTables.nth(environmentIndex).locator('tbody tr').filter({ hasNotText: 'No resources found' }), description).toHaveCount(0);
       }
 
       const environments = ['Prod', 'PreProd', 'DevTest'];
@@ -487,7 +488,7 @@ test(
       await expect(page.locator(E.ONPREM_NO_RESOURCES_MESSAGE).first(), onPremDescription).toBeVisible();
       await expect(page.locator(E.ONPREM_LEAF_REQUEST_LINK).first(), onPremDescription).toBeVisible();
       await expect(
-        onPremContent.locator('select, p-dropdown'),
+        onPremContent.locator('select, p-select, p-dropdown'),
         'OnPrem Resources has no resource-add dropdown options available',
       ).toHaveCount(0);
 
@@ -592,8 +593,8 @@ test(
       ]) {
         await expect(reviewedCloudTables.nth(0), reviewedCloudDescription).toContainText(text);
       }
-      await expect(reviewedCloudTables.nth(1).locator('tbody tr'), reviewedCloudDescription).toHaveCount(0);
-      await expect(reviewedCloudTables.nth(2).locator('tbody tr'), reviewedCloudDescription).toHaveCount(0);
+      await expect(reviewedCloudTables.nth(1).locator('tbody tr').filter({ hasNotText: 'No resources found' }), reviewedCloudDescription).toHaveCount(0);
+      await expect(reviewedCloudTables.nth(2).locator('tbody tr').filter({ hasNotText: 'No resources found' }), reviewedCloudDescription).toHaveCount(0);
 
       const noneDescription =
         'Review Changes confirms there are no utility accounts or supporting documents, and shows Previous and Submit buttons';
@@ -667,7 +668,7 @@ test(
       expect([...submitted.types].sort(), submittedDescription).toEqual([...expectedTaskTypes].sort());
       expect(submitted.statuses, submittedDescription).toEqual(Array(7).fill('Submitted'));
 
-      await page.locator(E.PROCESS_REQUEST_BUTTON).first().click();
+      await clickProcessRequest(page);
       requestProcessedAt = Date.now();
       const processedSuccessMessage = 'The request was successfully processed.';
 

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+/*{{STYLES}}*/
+</style>
+</head>
+<body>
+<aside class="sidebar">
+  <div class="brand" title="Automation Report">AR</div>
+  <nav>
+    <a href="#dashboard" data-view="dashboard" title="Dashboard"><span class="ico">&#9638;</span><span>Dashboard</span></a>
+    <a href="#tests" data-view="tests" title="Tests"><span class="ico">&#9776;</span><span>Tests</span></a>
+    <a href="#categories" data-view="categories" title="Categories"><span class="ico">&#9873;</span><span>Categories</span></a>
+    <a href="#authors" data-view="authors" title="Authors"><span class="ico">&#9787;</span><span>Authors</span></a>
+    <a href="#devices" data-view="devices" title="Browsers / Devices"><span class="ico">&#9635;</span><span>Browsers</span></a>
+    <a href="#exceptions" data-view="exceptions" title="Exceptions"><span class="ico">&#9888;</span><span>Exceptions</span></a>
+    <a href="#environment" data-view="environment" title="Environment"><span class="ico">&#9881;</span><span>Environment</span></a>
+  </nav>
+</aside>
+<header class="topbar">
+  <div>
+    <h1 id="report-name"></h1>
+    <div class="muted" id="report-meta"></div>
+  </div>
+  <div class="topbar-actions">
+    <span id="run-status" class="badge"></span>
+    <button id="theme-toggle" class="btn" type="button" title="Toggle theme">&#9680; Theme</button>
+  </div>
+</header>
+<main id="app"></main>
+<div id="lightbox" class="lightbox" hidden><img alt="Screenshot"></div>
+<script id="report-data" type="application/json">{{DATA}}</script>
+<script>
+/*{{SCRIPT}}*/
+</script>
+</body>
+</html>

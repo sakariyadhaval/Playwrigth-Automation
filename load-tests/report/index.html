@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+/*{{STYLES}}*/
+</style>
+</head>
+<body>
+<aside class="sidebar">
+  <div class="brand" title="Load Test Report">LT</div>
+  <nav>
+    <a href="#dashboard" data-view="dashboard" title="Dashboard"><span class="ico">&#9638;</span><span>Dashboard</span></a>
+    <a href="#steps" data-view="steps" title="UI Steps"><span class="ico">&#9776;</span><span>UI Steps</span></a>
+    <a href="#api" data-view="api" title="API Calls"><span class="ico">&#8644;</span><span>API Calls</span></a>
+    <a href="#users" data-view="users" title="Virtual Users"><span class="ico">&#9787;</span><span>Users</span></a>
+    <a href="#timeline" data-view="timeline" title="Timeline"><span class="ico">&#9636;</span><span>Timeline</span></a>
+    <a href="#trend" data-view="trend" title="Trend"><span class="ico">&#8767;</span><span>Trend</span></a>
+    <a href="#environment" data-view="environment" title="Environment"><span class="ico">&#9881;</span><span>Environment</span></a>
+  </nav>
+</aside>
+<header class="topbar">
+  <div>
+    <h1 id="report-name"></h1>
+    <div class="muted" id="report-meta"></div>
+  </div>
+  <div class="topbar-actions">
+    <span id="run-status" class="badge"></span>
+    <button id="print-btn" class="btn" type="button" title="Print or save as PDF">&#9113; Print</button>
+    <button id="theme-toggle" class="btn" type="button" title="Toggle theme">&#9680; Theme</button>
+  </div>
+</header>
+<main id="app"></main>
+<script id="report-data" type="application/json">{{DATA}}</script>
+<script>
+/*{{SCRIPT}}*/
+</script>
+</body>
+</html>
