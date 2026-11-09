@@ -42,7 +42,7 @@ const SECONDARY_ENVIRONMENT_LABEL = INTERNAL_HB_SECONDARY_ENVIRONMENT_LABEL;
 const waitForJiraGeneration = waitForInternalHbJiraGeneration;
 
 test(
-  "Create and Delete an Internal Workgroup with Default Environment as 'GPE' and Secondary Environment as 'AZEVIP' and CXI (VDW) Subscription",
+  "Create an Internal Workgroup with Default Environment as 'GPE' and Secondary Environment as 'AZEVIP' and CXI (VDW) Subscription",
   {
     annotation: {
       type: 'description',

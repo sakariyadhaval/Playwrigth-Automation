@@ -308,6 +308,10 @@ export const DATA_FACTORY_INSTANCE_SELECT = id("datafactory_instance");
 export const DIALOG_SAVE_BUTTON = xpath("//div[@role='dialog']//button[normalize-space()='Save']");
 export const DATA_FACTORY_ROW = xpath(
             "(//p-tabs//p-tabpanel[contains(@class,'p-tabpanel-active')]//table)[1]//tbody/tr[td[normalize-space()='Azure Data Factory']]");
+export const childResourceMenuItem = (name: string) =>
+            xpath(`//*[contains(@class,'dropdown-menu')]//*[normalize-space()='${name}']`);
+export const RESOURCE_DIALOG = xpath("//div[@role='dialog']");
+export const SHIR_DEFAULT_REQUIRED_SELECT = xpath("//div[@role='dialog']//select");
 
 export const UTILITY_DIALOG_SAVE_BUTTON = xpath(
             "//bc-utility-accounts//p-dialog//button[normalize-space()='Save']");
