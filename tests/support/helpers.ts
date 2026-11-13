@@ -62,6 +62,16 @@ export async function clickResiliently(page: Page, selector: string) {
   }
 }
 
+// The PrimeNG overlay can close mid-click; reopen only when the option isn't showing and retry the whole pick.
+export async function selectSubscriptionOption(page: Page, optionSelector: string) {
+  const dropdown = page.locator(E.SUBSCRIPTION_DROPDOWN);
+  const option = page.locator(optionSelector).filter({ visible: true }).first();
+  await expect(async () => {
+    if (!(await option.isVisible())) await dropdown.click();
+    await option.click({ timeout: 5_000 });
+  }).toPass({ timeout: 45_000 });
+}
+
 export async function waitForDialogMaskToClear(page: Page) {
   // Fall through on timeout; clickBackToTaskSearch handles an overlay still intercepting clicks.
   await expect(page.locator(`${E.DIALOG_MASK}:visible`)).toHaveCount(0, { timeout: 60_000 }).catch(() => undefined);
@@ -297,7 +307,7 @@ export async function completeProvisionerTask(
 ) {
   await findWorkgroupTaskRows(page, workgroupName, taskType, expectedStatus)
     .first()
-    .locator("xpath=.//button[normalize-space()='Select']")
+    .locator(E.buttonText('Select'))
     .click();
 
   await expect(page.locator(E.taskHeading(taskType)).first(), `${taskType} task page is displayed`).toBeVisible();
@@ -361,7 +371,7 @@ export async function completeProvisionerTask(
   const comments = completionDialog.locator('xpath=.//textarea');
   await comments.fill('Testing');
   await expect(comments, `${taskType} completion comments contain Testing`).toHaveValue('Testing');
-  await completionDialog.locator("xpath=.//button[normalize-space()='Complete']").click();
+  await completionDialog.locator(E.buttonText('Complete')).click();
 
   await expect(
     page.locator(E.TASK_COMPLETION_SUCCESS_MESSAGE),
@@ -425,7 +435,7 @@ export async function verifyCreatedWorkgroupDetails(
   expect(cells.slice(0, 4), cellsDescription).toEqual([createdWorkgroupName, 'Active', 'None', workgroupType]);
 
   await expect(async () => {
-    await workgroupRow.locator("xpath=.//*[self::a or self::button][normalize-space()='Select']").click({ timeout: 5_000 });
+    await workgroupRow.locator(E.linkOrButtonText('Select')).click({ timeout: 5_000 });
     await expect(page.locator(E.EDIT_BASIC_INFO_HEADING).first()).toBeVisible({ timeout: 5_000 });
   }).toPass({ timeout: 60_000 });
   await expect(
@@ -491,7 +501,7 @@ export async function verifyCreatedWorkgroupDetails(
 
   for (const resourceType of prodResourceTypes) {
     const resourceRow = cloudTables.nth(0).locator('tbody tr').filter({ hasText: resourceType }).first();
-    const removeButton = resourceRow.locator("xpath=.//button[normalize-space()='Remove']");
+    const removeButton = resourceRow.locator(E.buttonText('Remove'));
     await expect(removeButton, `${resourceType} has an enabled Remove button`).toBeVisible();
     await expect(removeButton, `${resourceType} has an enabled Remove button`).toBeEnabled();
     if (resourceNamePattern) {
@@ -511,7 +521,7 @@ export async function verifyCreatedWorkgroupDetails(
     await expect(onPremRow.locator('td:nth-child(1)'), onPremDescription).toHaveText(
       `VHACDWA01.${createdWorkgroupName}`,
     );
-    await expect(onPremRow.locator("xpath=.//button[normalize-space()='Remove']"), onPremDescription).toBeEnabled();
+    await expect(onPremRow.locator(E.buttonText('Remove')), onPremDescription).toBeEnabled();
     await expect(page.locator(E.ONPREM_LEAF_REQUEST_LINK).first(), onPremDescription).toBeVisible();
   }
 }
@@ -560,13 +570,14 @@ export function logJiraLinkSummary() {
     for (const href of links) lines.push(`  ${taskType}: ${href}`);
   }
   info(lines.join('\n'));
-  const rows = [...jiraLinksByTask].flatMap(([taskType, links]) =>
-    [...links].map((href) => `<tr><td>${taskType}</td><td><a href="${href}" target="_blank">${href}</a></td></tr>`),
-  );
-  void test.info().attach('Jira Links', {
-    contentType: 'text/html',
-    body: `<table border="1" cellpadding="6"><tr><th>Task</th><th>Jira Link</th></tr>${rows.join('')}</table>`,
-  });
+  attachJiraLinkTable();
+}
+
+// Runs for every test (see fixtures.ts) so the report always lists the captured Jira links.
+export function attachJiraLinkTable() {
+  const rows = [...jiraLinksByTask].flatMap(([task, links]) => [...links].map((href) => ({ task, href })));
+  if (rows.length === 0) return;
+  void test.info().attach('Jira Links', { contentType: 'application/json', body: JSON.stringify(rows) });
   jiraLinksByTask.clear();
 }
 
@@ -672,7 +683,7 @@ export async function completeRemovalTask(
 ) {
   await findWorkgroupTaskRows(page, workgroupName, taskType)
     .first()
-    .locator("xpath=.//button[normalize-space()='Select']")
+    .locator(E.buttonText('Select'))
     .click();
 
   const heading = page.locator(E.taskHeading(taskType)).first();
@@ -736,7 +747,7 @@ export async function completeRemovalTask(
   }
   expect(notifyUnchecked, `${taskType} completion dialog has Notify Customer unselected`).toBe(true);
   await completionDialog.locator('xpath=.//textarea').fill('Automation Test');
-  await completionDialog.locator("xpath=.//button[normalize-space()='Complete']").click();
+  await completionDialog.locator(E.buttonText('Complete')).click();
 
   await expect(
     page.locator(E.TASK_COMPLETION_SUCCESS_MESSAGE),
@@ -984,14 +995,22 @@ export async function completeTaskWithServiceAccount(
     await expect(comments).toBeVisible();
     await comments.fill(comment);
     await page.locator(E.COMPLETE_DIALOG_BUTTON).first().click();
-    let result: 'completed' | 'error' | null = null;
-    await expect
-      .poll(async () => (result = await accountCompletionResult(page, account)), { timeout: 30_000 })
-      .not.toBeNull();
+    let result = null as 'completed' | 'error' | null;
+    try {
+      await expect
+        .poll(async () => (result = await accountCompletionResult(page, account)), { timeout: 30_000 })
+        .not.toBeNull();
+    } catch {
+      // No recognizable outcome in time: treat the account as unusable and try the next one.
+      result = 'error';
+    }
     if (result === 'completed') return account;
     // The account is already in use, so close the dialog and try the next one.
-    await page.locator(E.COMPLETE_DIALOG_CLOSE).first().click();
-    await expect(page.locator(E.COMPLETE_DIALOG_COMMENTS)).toHaveCount(0);
+    const closeButton = page.locator(E.COMPLETE_DIALOG_CLOSE).first();
+    if (await closeButton.isVisible()) {
+      await closeButton.click();
+      await expect(page.locator(E.COMPLETE_DIALOG_COMMENTS)).toHaveCount(0);
+    }
   }
   return null;
 }
@@ -1007,7 +1026,7 @@ export async function openProvisionerTask(
   await expect(rows.first()).toBeVisible();
   const candidates = await rows.count();
   for (let index = 0; index < candidates; index++) {
-    await rows.nth(index).locator("xpath=.//button[normalize-space()='Select']").click();
+    await rows.nth(index).locator(E.buttonText('Select')).click();
     await expect(page.locator(E.taskHeading(taskType)).first(), `Task - ${taskType} page is displayed`).toBeVisible();
     await expect(
       page.locator(E.TASK_LAUNCHPAD_TYPE_VALUE).first(),

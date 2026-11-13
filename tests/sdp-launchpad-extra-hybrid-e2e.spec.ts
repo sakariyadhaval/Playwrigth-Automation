@@ -82,7 +82,7 @@ async function deleteWorkgroupAndProcessRequest(page: Page, workgroupName: strin
     `Manage Workgroups shows deleted workgroup ${workgroupName} with Pending Status Open (actual: '${pendingStatus}')`,
   ).toBe('Open');
 
-  await workgroupRow.locator("xpath=.//*[self::a or self::button][normalize-space()='Select']").click();
+  await workgroupRow.locator(E.linkOrButtonText('Select')).click();
   await page.locator(E.GO_TO_REQUEST_BUTTON).first().click();
   await expect(page).toHaveURL(/\/App\/request\/edit\//);
 
@@ -146,7 +146,7 @@ async function deleteWorkgroupAndProcessRequest(page: Page, workgroupName: strin
 }
 
 test(
-  'Create and Delete an SDP LaunchpadExtra Workgroup with Secondary Environment GPE and SDP Subscription then Delete this Workgroup',
+  'sdp-launchpad-extra-hybrid-e2e.spec -> Create and Delete an SDP LaunchpadExtra Workgroup with Secondary Environment GPE and SDP Subscription then Delete this Workgroup',
   {
     annotation: {
       type: 'description',
@@ -338,13 +338,13 @@ test(
       const accountInput = page.locator(E.MEMBER_ACCOUNT_INPUT);
       await expect(accountInput).toBeVisible();
       const accountDescription = 'Account field and its search placeholder are displayed';
-      await expect(memberDialog.locator("xpath=.//label[normalize-space()='Account']"), accountDescription).toBeVisible();
+      await expect(memberDialog.getByText('Account', { exact: true }), accountDescription).toBeVisible();
       await expect(accountInput, accountDescription).toHaveAttribute('placeholder', 'Start typing...Lastname, Firstname');
 
       const pocCheckbox = page.locator(E.MEMBER_POC_CHECKBOX);
       const pocDescription = 'Is Point of Contact checkbox and description are displayed and unchecked by default';
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Is Point of Contact']"),
+        memberDialog.getByText('Is Point of Contact', { exact: true }),
         pocDescription,
       ).toBeVisible();
       await expect(pocCheckbox.locator('xpath=./ancestor::p-checkbox'), pocDescription).toBeVisible();
@@ -356,7 +356,7 @@ test(
       const resourceDescription =
         'Has permission to resources checkbox and description are displayed and checked by default';
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Has permission to resources']"),
+        memberDialog.getByText('Has permission to resources', { exact: true }),
         resourceDescription,
       ).toBeVisible();
       await expect(resourceCheckbox.locator('xpath=./ancestor::p-checkbox'), resourceDescription).toBeVisible();
@@ -368,7 +368,7 @@ test(
       const expirationDescription = 'Expiration Date field and calendar control are displayed';
       await expect(expirationInput).toBeVisible();
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Expiration Date']"),
+        memberDialog.getByText('Expiration Date', { exact: true }),
         expirationDescription,
       ).toBeVisible();
       await expect(expirationInput, expirationDescription).toBeVisible();
@@ -487,7 +487,7 @@ test(
       }
       for (const prodRow of await prodRows.all()) {
         const resourceName = ((await prodRow.locator('td').nth(1).textContent()) ?? '').trim();
-        const cancelButtons = prodRow.locator("xpath=.//button[normalize-space()='Cancel']");
+        const cancelButtons = prodRow.locator(E.buttonText('Cancel'));
         const description = `Cancel button is available and enabled for Prod resource: ${resourceName}`;
         await expect(cancelButtons, description).toHaveCount(1);
         await expect(cancelButtons.first(), description).toBeVisible();
@@ -636,7 +636,7 @@ test(
         'Review Changes confirms there are no utility accounts or supporting documents, and shows Previous and Submit buttons';
       await expect(page.locator(E.REVIEW_NO_UTILITY_ACCOUNTS).first(), noneDescription).toBeVisible();
       await expect(page.locator(E.REVIEW_NO_DOCUMENTS).first(), noneDescription).toBeVisible();
-      await expect(page.locator("xpath=//button[normalize-space()='Previous']").first(), noneDescription).toBeVisible();
+      await expect(page.locator(E.buttonText('Previous')).first(), noneDescription).toBeVisible();
       await expect(page.locator(E.REVIEW_SUBMIT_BUTTON), noneDescription).toBeEnabled();
       await page.locator(E.REVIEW_SUBMIT_BUTTON).click();
     });

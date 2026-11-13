@@ -42,7 +42,7 @@ const nameOf = (adAccount: string) => adAccount.substring(adAccount.indexOf('\\'
 const INNER = { useInnerText: true };
 
 test(
-  "Create and Delete an Internal Workgroup with Default Environment as 'GPE' and Secondary Environment as 'None' then Delete this Workgroup",
+  "internal-utility-accounts-e2e.spec -> Create and Delete an Internal Workgroup with Default Environment as 'GPE' and Secondary Environment as 'None' then Delete this Workgroup",
   {
     annotation: {
       type: 'description',
@@ -203,13 +203,13 @@ test(
       const accountInput = page.locator(E.MEMBER_ACCOUNT_INPUT);
       await expect(accountInput).toBeVisible();
       const accountDescription = 'Account field and its search placeholder are displayed';
-      await expect(memberDialog.locator("xpath=.//label[normalize-space()='Account']"), accountDescription).toBeVisible();
+      await expect(memberDialog.getByText('Account', { exact: true }), accountDescription).toBeVisible();
       await expect(accountInput, accountDescription).toHaveAttribute('placeholder', 'Start typing...Lastname, Firstname');
 
       const pocCheckbox = page.locator(E.MEMBER_POC_CHECKBOX);
       const pocDescription = 'Is Point of Contact checkbox and description are displayed and unchecked by default';
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Is Point of Contact']"),
+        memberDialog.getByText('Is Point of Contact', { exact: true }),
         pocDescription,
       ).toBeVisible();
       await expect(pocCheckbox.locator('xpath=./ancestor::p-checkbox'), pocDescription).toBeVisible();
@@ -221,7 +221,7 @@ test(
       const resourceDescription =
         'Has permission to resources checkbox and description are displayed and checked by default';
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Has permission to resources']"),
+        memberDialog.getByText('Has permission to resources', { exact: true }),
         resourceDescription,
       ).toBeVisible();
       await expect(resourceCheckbox.locator('xpath=./ancestor::p-checkbox'), resourceDescription).toBeVisible();
@@ -233,7 +233,7 @@ test(
       const expirationDescription = 'Expiration Date field and calendar control are displayed';
       await expect(expirationInput).toBeVisible();
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Expiration Date']"),
+        memberDialog.getByText('Expiration Date', { exact: true }),
         expirationDescription,
       ).toBeVisible();
       await expect(expirationInput, expirationDescription).toBeVisible();
@@ -358,7 +358,7 @@ test(
       await expect(rowCell(appRow, 1), appRowDescription).toHaveText(utilityAccountValue);
       await expect(rowCell(appRow, 2), appRowDescription).toHaveText(expectedUtilityName);
       await expect(rowCell(appRow, 3), appRowDescription).toHaveText('App');
-      await expect(appRow.locator("xpath=.//button[normalize-space()='Cancel']"), appRowDescription).toBeEnabled();
+      await expect(appRow.locator(E.buttonText('Cancel')), appRowDescription).toBeEnabled();
 
       await page.locator(E.ADD_UTILITY_ACCOUNT_BUTTON).click();
       await page.locator(E.utilityAccountMenuOption('ETL Account')).first().click();
@@ -389,7 +389,7 @@ test(
       await expect(rowCell(etlRow, 1), etlRowDescription).toHaveText(etlUtilityAccountValue);
       await expect(rowCell(etlRow, 2), etlRowDescription).toHaveText(expectedEtlName);
       await expect(rowCell(etlRow, 3), etlRowDescription).toHaveText('ETL');
-      await expect(etlRow.locator("xpath=.//button[normalize-space()='Cancel']"), etlRowDescription).toBeEnabled();
+      await expect(etlRow.locator(E.buttonText('Cancel')), etlRowDescription).toBeEnabled();
       await expect(
         page.locator(E.NEW_UTILITY_ACCOUNT_ROWS).filter({ visible: true }),
         'Utility Accounts table displays both the App and ETL accounts',
@@ -828,7 +828,7 @@ test(
       await expect(rowCell(createdRow, 3), listedDescription).toHaveText('None');
       await expect(rowCell(createdRow, 4), listedDescription).toHaveText('Internal');
 
-      await createdRow.locator("xpath=.//button[normalize-space()='Select']").click();
+      await createdRow.locator(E.buttonText('Select')).click();
       const editHeading = page.locator(E.EDIT_WORKGROUP_HEADING).first();
       await expect(editHeading, 'Selecting the workgroup opens its Edit Workgroup page').toBeVisible();
       await expect(editHeading, 'Selecting the workgroup opens its Edit Workgroup page').toContainText(
@@ -944,7 +944,7 @@ test(
       await expect(rowCell(deletedRow, 3), deletedDescription).toHaveText('Open');
       await expect(rowCell(deletedRow, 4), deletedDescription).toHaveText('Internal');
 
-      await deletedRow.locator("xpath=.//*[self::a or self::button][normalize-space()='Select']").click();
+      await deletedRow.locator(E.linkOrButtonText('Select')).click();
       await page.locator(E.GO_TO_REQUEST_BUTTON).first().click();
       await expect(page).toHaveURL(/\/App\/request\/edit\//);
       const associatedTasksTab = page.locator(E.ASSOCIATED_TASKS_TAB).first();

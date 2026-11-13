@@ -11,10 +11,11 @@ import {
   assertWorkgroupTypeOptionDisplayed,
   clickResiliently,
   nextWorkgroupSequence,
+  selectSubscriptionOption,
 } from './support/helpers';
 
 test(
-  'Create a HCO Launchpad Extra Workgroup with Default Environment and CDW Subscription then change it back to Launchpad type',
+  'launchpad-extra-to-launchpad.spec -> Create a HCO Launchpad Extra Workgroup with Default Environment and CDW Subscription then change it back to Launchpad type',
   {
     annotation: {
       type: 'description',
@@ -163,8 +164,7 @@ test(
       ).toHaveValue(uniqueWorkgroupName);
       await expect(workgroupDescription, "Workgroup Description contains 'Test'").toHaveValue('Test');
 
-      await subscriptionDropdown.click();
-      await page.locator(E.subscriptionOption('CDW')).click();
+      await selectSubscriptionOption(page, E.subscriptionOption('CDW'));
       await expect(page.locator(E.SUBSCRIPTION_SELECTED_LABEL), 'CDW is selected as the subscription').toHaveText(
         'CDW',
       );
@@ -198,13 +198,13 @@ test(
       const accountInput = page.locator(E.MEMBER_ACCOUNT_INPUT);
       await expect(accountInput).toBeVisible();
       const accountDescription = 'Account field and its search placeholder are displayed';
-      await expect(memberDialog.locator("xpath=.//label[normalize-space()='Account']"), accountDescription).toBeVisible();
+      await expect(memberDialog.getByText('Account', { exact: true }), accountDescription).toBeVisible();
       await expect(accountInput, accountDescription).toHaveAttribute('placeholder', 'Start typing...Lastname, Firstname');
 
       const pocCheckbox = page.locator(E.MEMBER_POC_CHECKBOX);
       const pocDescription = 'Is Point of Contact checkbox and description are displayed and unchecked by default';
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Is Point of Contact']"),
+        memberDialog.getByText('Is Point of Contact', { exact: true }),
         pocDescription,
       ).toBeVisible();
       await expect(pocCheckbox.locator('xpath=./ancestor::p-checkbox'), pocDescription).toBeVisible();
@@ -216,7 +216,7 @@ test(
       const resourceDescription =
         'Has permission to resources checkbox and description are displayed and checked by default';
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Has permission to resources']"),
+        memberDialog.getByText('Has permission to resources', { exact: true }),
         resourceDescription,
       ).toBeVisible();
       await expect(resourceCheckbox.locator('xpath=./ancestor::p-checkbox'), resourceDescription).toBeVisible();
@@ -228,7 +228,7 @@ test(
       const expirationDescription = 'Expiration Date field and calendar control are displayed';
       await expect(expirationInput).toBeVisible();
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Expiration Date']"),
+        memberDialog.getByText('Expiration Date', { exact: true }),
         expirationDescription,
       ).toBeVisible();
       await expect(expirationInput, expirationDescription).toBeVisible();
@@ -340,7 +340,7 @@ test(
       const dialogDescription =
         "Selecting Azure Data Factory prompts the 'Azure Data Factory - Prod' dialog with the AzureDataLakeStorage and Instance fields";
       await expect(page.locator(E.MEMBER_DIALOG_TITLE), dialogDescription).toHaveText('Azure Data Factory - Prod');
-      await expect(form.locator("xpath=.//label[normalize-space()='AzureDataLakeStorage']"), dialogDescription).toBeVisible();
+      await expect(form.getByText('AzureDataLakeStorage', { exact: true }), dialogDescription).toBeVisible();
       await expect(form.locator("xpath=.//label[contains(normalize-space(),'Instance')]"), dialogDescription).toBeVisible();
 
       const dataLakeSelect = page.locator(E.DATA_LAKE_STORAGE_SELECT);
@@ -459,7 +459,7 @@ test(
         'Prod, PreProd, and DevTest are not editable: no Add Cloud Resource dropdowns or Cancel buttons';
       await expect(page.locator(`${E.ADD_CLOUD_RESOURCE_INPUTS}:visible`), notEditable).toHaveCount(0);
       await expect(
-        cloudTables().locator("xpath=.//button[normalize-space()='Cancel']").locator('visible=true'),
+        cloudTables().locator(E.buttonText('Cancel')).locator('visible=true'),
         notEditable,
       ).toHaveCount(0);
 

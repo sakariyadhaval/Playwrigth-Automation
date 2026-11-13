@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test';
-import { config } from './tests/support/config';
+import { config, VIDEO_SIZE } from './tests/support/config';
 
 // Replaces BaseTest + testng.xml: BASE_URL overrides base.url, HEADLESS=true runs headless, retries=1 replaces RetryOnceTransformer.
 export default defineConfig({
@@ -11,7 +11,6 @@ export default defineConfig({
   expect: { timeout: 30_000 },
   reporter: [
     ['list'],
-    ['html', { outputFolder: 'playwright-report', open: 'never' }],
     [
       './tests/support/reporting/extent-reporter.ts',
       { outputFolder: 'extent-report', title: 'BaseCamp Automation', reportName: 'BaseCamp Test Execution Report', archive: true, retentionHours: 24 },
@@ -22,11 +21,12 @@ export default defineConfig({
     baseURL: process.env.BASE_URL ?? config.baseUrl,
     headless: process.env.HEADLESS === 'true',
     viewport: null,
+    testIdAttribute: 'data-testid',
     actionTimeout: 30_000,
     navigationTimeout: 60_000,
     launchOptions: { args: ['--start-maximized'] },
     trace: 'on',
-    video: { mode: 'on', size: { width: 1280, height: 720 } },
+    video: { mode: 'on', size: VIDEO_SIZE },
     screenshot: 'only-on-failure',
   },
   projects: [

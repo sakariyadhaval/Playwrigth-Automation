@@ -4,6 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "test:all": "powershell -NoProfile -File run-all-single.ps1",
     "load": "playwright test --config playwright.load.config.ts hco-na-load.spec.ts",
     "load:artillery": "playwright test --config playwright.load.config.ts artillery-runner.spec.ts"
   },

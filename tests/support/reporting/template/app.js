@@ -106,6 +106,9 @@
     const byProject = groupBy((t) => [t.project || 'default']);
     const failures = data.tests.filter((t) => t.status === 'failed' || t.status === 'flaky');
     const slowest = [...data.tests].sort((a, b) => b.duration - a.duration).slice(0, 8);
+    const jiraByTest = data.tests
+      .map((t) => ({ t, rows: [...new Map(t.attempts.flatMap((a) => a.attachments.flatMap((x) => x.jiraLinks || [])).map((r) => [r.task + r.href, r])).values()] }))
+      .filter((x) => x.rows.length);
 
     app.innerHTML = `
       <div class="grid kpis">
@@ -155,6 +158,7 @@
       <div class="card" style="margin-bottom:16px"><h2>Test Case Summary</h2><table><tr><th>Test Case</th><th>Description</th><th>Browser</th><th class="num">Steps</th><th class="num">Assertions</th><th>Execution Message</th><th>Trace</th><th>Status</th></tr>
         ${data.tests.map((t) => `<tr class="clickable" data-test="${t.id}"><td><b>${tcName(t)}</b></td><td class="muted">${esc(t.description || '-')}</td><td>${esc(t.project)}</td>
           <td class="num">${statsCell(t.stats, 'steps')}</td><td class="num">${statsCell(t.stats, 'assertions')}</td><td class="exec-msg-cell">${esc(t.executionMessage)}</td><td>${traceLink(t)}</td><td>${badge(t.status)}</td></tr>`).join('')}</table></div>
+      <div class="card" style="margin-bottom:16px"><h2>Jira Links</h2>${jiraByTest.length ? jiraByTest.map(({ t, rows }) => `<h3>${esc(tcName(t))}</h3>${jiraTable(rows)}`).join('') : '<div class="empty">No Jira links were captured</div>'}</div>
       <div class="card"><h2>Slowest Tests</h2><table><tr><th>Test</th><th>Browser</th><th>Status</th><th class="num">Duration</th></tr>
         ${slowest.map((t) => `<tr class="clickable" data-test="${t.id}"><td>${esc(t.title)}</td><td>${esc(t.project)}</td><td>${badge(t.status)}</td><td class="num">${fmtDur(t.duration)}</td></tr>`).join('')}</table></div>`;
     bindTestLinks();
@@ -323,7 +327,8 @@
   function renderAttempt(a) {
     const images = a.attachments.filter((x) => x.path && x.contentType.startsWith('image/'));
     const videos = a.attachments.filter((x) => x.path && x.contentType.startsWith('video/'));
-    const others = a.attachments.filter((x) => !images.includes(x) && !videos.includes(x) && x.name !== 'trace');
+    const others = a.attachments.filter((x) => !images.includes(x) && !videos.includes(x) && x.name !== 'trace' && !x.jiraLinks);
+    const jira = a.attachments.flatMap((x) => x.jiraLinks || []);
     const traces = a.attachments.filter((x) => x.name === 'trace' && x.path);
     stepSeq = 0;
     const userSteps = a.steps.filter((s) => s.category === 'test.step');
@@ -334,7 +339,7 @@
         <video controls preload="metadata" src="${esc(x.path)}"></video>
         <div class="muted">Speed: ${[1, 1.5, 2, 4].map((r) => `<button class="btn btn-sm" type="button" data-rate="${r}">${r}x</button>`).join(' ')} · <a href="${esc(x.path)}" download>Download video</a></div></div>`).join('')}
       ${traces.map((x) => `<div class="trace-box"><b>&#9654; Playwright Trace</b> <a class="btn" href="${esc(x.path)}" download>Download trace.zip</a>
-        <span class="muted">Open with <code>npx playwright show-trace extent-report/${esc(x.path)}</code> or drop the file on trace.playwright.dev</span></div>`).join('')}
+        <span class="muted">Open with <code>npx playwright show-trace ${esc(x.path)}</code> from this report folder or drop the file on trace.playwright.dev</span></div>`).join('')}
       ${a.errors.map((e) => renderError(e)).join('')}
       ${st ? `<div class="stat-row">
         <span>Steps <b class="c-pass">${st.stepsPassed} pass</b> <b class="c-fail">${st.stepsFailed} fail</b> <b class="c-skip">${st.stepsSkipped} skip</b></span>
@@ -345,7 +350,12 @@
       <div id="step-tree" class="${state.showApi ? '' : 'hide-api'}">${a.steps.length || a.logs.length ? `<ul class="steps">${renderNodes(a.steps, a.logs.filter((l) => l.time))}</ul>` : '<div class="empty">No steps recorded</div>'}</div>
       ${a.logs.some((l) => !l.time) ? `<h3>Test Log</h3>${a.logs.filter((l) => !l.time).map(renderLog).join('')}` : ''}
       ${images.length ? `<h3>Screenshots</h3><div class="gallery">${images.map((x) => `<figure><img src="${esc(x.path)}" alt="${esc(x.name)}" loading="lazy"><figcaption>${esc(x.name)}</figcaption></figure>`).join('')}</div>` : ''}
+      ${jira.length ? `<h3>Jira Links</h3>${jiraTable(jira)}` : ''}
       ${others.length ? `<h3>Attachments</h3><table>${others.map(renderAttachment).join('')}</table>` : ''}`;
+  }
+
+  function jiraTable(rows) {
+    return `<table><tr><th>Task</th><th>Jira Link</th></tr>${rows.map((r) => `<tr><td>${esc(r.task)}</td><td><a href="${esc(r.href)}" target="_blank" rel="noopener">${esc(r.href)}</a></td></tr>`).join('')}</table>`;
   }
 
   function t_attemptMsg(a) {

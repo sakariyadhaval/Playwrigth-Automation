@@ -42,7 +42,7 @@ const SECONDARY_ENVIRONMENT_LABEL = INTERNAL_HB_SECONDARY_ENVIRONMENT_LABEL;
 const waitForJiraGeneration = waitForInternalHbJiraGeneration;
 
 test(
-  "Create an Internal Workgroup with Default Environment as 'GPE' and Secondary Environment as 'AZEVIP' and CXI (VDW) Subscription",
+  "internal-hb-creation.spec -> Create an Internal Workgroup with Default Environment as 'GPE' and Secondary Environment as 'AZEVIP' and CXI (VDW) Subscription",
   {
     annotation: {
       type: 'description',
@@ -223,13 +223,13 @@ test(
       const accountInput = page.locator(E.MEMBER_ACCOUNT_INPUT);
       await expect(accountInput).toBeVisible();
       const accountDescription = 'Account field and its search placeholder are displayed';
-      await expect(memberDialog.locator("xpath=.//label[normalize-space()='Account']"), accountDescription).toBeVisible();
+      await expect(memberDialog.getByText('Account', { exact: true }), accountDescription).toBeVisible();
       await expect(accountInput, accountDescription).toHaveAttribute('placeholder', 'Start typing...Lastname, Firstname');
 
       const pocCheckbox = page.locator(E.MEMBER_POC_CHECKBOX);
       const pocDescription = 'Is Point of Contact checkbox and description are displayed and unchecked by default';
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Is Point of Contact']"),
+        memberDialog.getByText('Is Point of Contact', { exact: true }),
         pocDescription,
       ).toBeVisible();
       await expect(pocCheckbox.locator('xpath=./ancestor::p-checkbox'), pocDescription).toBeVisible();
@@ -241,7 +241,7 @@ test(
       const resourceDescription =
         'Has permission to resources checkbox and description are displayed and checked by default';
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Has permission to resources']"),
+        memberDialog.getByText('Has permission to resources', { exact: true }),
         resourceDescription,
       ).toBeVisible();
       await expect(resourceCheckbox.locator('xpath=./ancestor::p-checkbox'), resourceDescription).toBeVisible();
@@ -253,7 +253,7 @@ test(
       const expirationDescription = 'Expiration Date field and calendar control are displayed';
       await expect(expirationInput).toBeVisible();
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Expiration Date']"),
+        memberDialog.getByText('Expiration Date', { exact: true }),
         expirationDescription,
       ).toBeVisible();
       await expect(expirationInput, expirationDescription).toBeVisible();
@@ -390,7 +390,7 @@ test(
       await expect(addedProdRow, prodRowDescription).toBeVisible();
       await expect(addedProdRow, prodRowDescription).toContainText('vac20vdwasa201pTBD');
       await expect(addedProdRow, prodRowDescription).toContainText('Azure Data Lake Storage');
-      await expect(addedProdRow.locator("xpath=.//button[normalize-space()='Cancel']"), prodRowDescription).toBeEnabled();
+      await expect(addedProdRow.locator(E.buttonText('Cancel')), prodRowDescription).toBeEnabled();
 
       await page.locator(E.ONPREM_RESOURCES_TAB).first().click();
       const onPremContent = page.locator(E.ONPREM_RESOURCES_CONTENT).first();
@@ -424,7 +424,7 @@ test(
       const databaseRowDescription = 'OnPrem Resources lists the added Type WorkgroupDatabase with a Cancel button';
       await expect(addedDatabaseRow, databaseRowDescription).toBeVisible();
       await expect(
-        addedDatabaseRow.locator("xpath=.//button[normalize-space()='Cancel']"),
+        addedDatabaseRow.locator(E.buttonText('Cancel')),
         databaseRowDescription,
       ).toBeEnabled();
 

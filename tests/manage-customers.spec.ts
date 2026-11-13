@@ -1,6 +1,7 @@
-import { test, expect } from './support/fixtures';
+import { sharedBrowserTest as test, expect } from './support/fixtures';
 import { config } from './support/config';
 import * as E from './support/elements';
+import { nextWorkgroupSequence } from './support/helpers';
 
 const CUSTOMER_COLUMNS = [
   'Customer Name',
@@ -12,7 +13,7 @@ const CUSTOMER_COLUMNS = [
   'Auth Expiration Date',
 ];
 
-test('Manage Customers: verify the page layout, search controls, and customer list', async ({ page }) => {
+test('manage-customers.spec -> Manage Customers: verify the page layout, search controls, and customer list', async ({ page }) => {
   await page.goto(process.env.BASE_URL ?? config.baseUrl);
   await expect(page).toHaveTitle(config.expectedTitle);
   await expect(page.locator(E.HOME_BODY), 'BaseCamp home page body is displayed').toBeVisible();
@@ -473,7 +474,7 @@ test('Manage Customers: pagination moves forward, back, to the last page and fir
   });
 
   await test.step('A page number jumps to that page', async () => {
-    await pager.getByRole('button', { name: '3', exact: true }).click();
+    await pager.locator(E.buttonText('3')).click();
     await expect(report, 'Pager reports page 3').toHaveText(`3 of ${totalPages}`);
     await expect(pager.locator('.p-paginator-page-selected'), 'Page 3 is selected').toHaveText('3');
     await expect.poll(async () => (await names())[0], { message: 'Page 3 lists different customers' }).not.toBe(page1[0]);
@@ -504,7 +505,7 @@ test('Manage Customers: pagination moves forward, back, to the last page and fir
   });
 });
 
-test('Manage Customers: Add Customer opens the New Customer page and Submit shows mandatory field errors', async ({ page }) => {
+test('Manage Customers: Add Customer opens the New Customer page and Submit shows mandatory field errors then allows successful submission then change customer types to different values and add softwares then finally delete it', async ({ page }) => {
   await test.step('Pre-clean: delete the test customer if it already exists', async () => {
     const testAccount = 'vhamaster\\VHACDWBaseCampTest3';
     await page.goto((process.env.BASE_URL ?? config.baseUrl).replace(/\/home.*$/, '') + '/customers');
@@ -808,8 +809,48 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
   const cdwNoRadio = page.getByRole('radio', { name: 'No' }).first();
   const cdwYesRadio = page.getByRole('radio', { name: 'Yes' }).first();
 
+  // Returns to Customer Search, checks the saved customer's row, then reopens the customer.
+  const verifySavedInSearch = async (type: string, isContractor = false) => {
+    await page.getByRole('button', { name: 'Back to Customer Search' }).click();
+    await expect(page).toHaveURL(/\/App\/customers\/?$/);
+    await searchByAdAccount();
+    await expect(resultRows, `Search returns the saved ${type} customer`).toHaveCount(1);
+    await expect(resultCell(1), 'Customer Name is displayed').toHaveText('Test3, VHACDWBaseCamp');
+    await expect(resultCell(2), 'Email Address is displayed').toHaveText('VHACDWBaseCampTest3@va.gov');
+    await expect(resultCell(3), 'AD Account is displayed').toHaveText(adAccount);
+    await expect(resultCell(4), `Customer Type is saved as ${type}`).toHaveText(type);
+    // Is Contractor Yes is shown as a check icon with no text.
+    if (isContractor) {
+      await expect(resultCell(5).locator('svg, i, img, fa-icon, [class*="check"]').first(), 'Is Contractor shows the check icon in the search results').toBeVisible();
+    } else {
+      await expect(resultCell(5), 'Is Contractor is blank in the search results').toHaveText('');
+    }
+    await expect(resultCell(6), 'Phone is displayed').toHaveText(phone);
+    await customerRow.getByRole('button', { name: 'Select' }).click();
+    await expect(page).toHaveURL(/\/App\/customers\/edit\/\d+/);
+    await expect(page.getByRole('textbox', { name: 'First Name' }), 'First Name is saved').toHaveValue('VHACDWBaseCamp');
+    await expect(page.getByRole('textbox', { name: 'Last Name' }), 'Last Name is saved').toHaveValue('Test3');
+    await expect(page.getByRole('textbox', { name: 'Email Address' }), 'Email Address is saved').toHaveValue('VHACDWBaseCampTest3@va.gov');
+    await expect(page.getByRole('textbox', { name: 'Phone' }), 'Phone is saved').toHaveValue(phone);
+    await expect(page.getByRole('textbox', { name: 'Comments' }), 'Comments are saved').toHaveValue('Automation Testing');
+    await expect(customerType.locator('option:checked'), `Customer Type is ${type} on Customer Details`).toHaveText(type);
+    await expect(
+      page.getByRole('radio', { name: isContractor ? 'Yes' : 'No' }).first(),
+      `Is Contractor ${isContractor ? 'Yes' : 'No'} is saved`,
+    ).toBeChecked();
+  };
+
   await customerRow.getByRole('button', { name: 'Select' }).click();
   await expect(page).toHaveURL(/\/App\/customers\/edit\/\d+/);
+
+  await test.step('Clicking No on Remove CDW Clearances keeps Healthcare Operations', async () => {
+    await expect(customerType.locator('option:checked'), 'Customer Type starts as Healthcare Operations').toHaveText('Healthcare Operations');
+    await customerType.selectOption('SDP Operations');
+    await expect(dialog, 'Remove CDW Clearances dialog is displayed').toBeVisible();
+    await dialog.getByRole('button', { name: 'No' }).click();
+    await expect(dialog, 'Dialog closes after No').toBeHidden();
+    await expect(customerType.locator('option:checked'), 'Customer Type is unchanged after No').toHaveText('Healthcare Operations');
+  });
 
   await test.step('Changing Customer Type to SDP Operations asks to remove CDW clearances', async () => {
     await customerType.selectOption('SDP Operations');
@@ -829,6 +870,29 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
     await expect(page).toHaveURL(/\/customers\/edit\/\d+\/authorizations/);
     await expect(cdwNoRadio, 'Are you using CDW Data? changes to No for SDP Operations').toBeChecked();
     await expect(cdwYesRadio, 'Are you using CDW Data? Yes is not selected for SDP Operations').not.toBeChecked();
+  });
+
+  await test.step('Save SDP Operations and verify it in Customer Search', async () => {
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(page.getByText('The customer information was successfully saved.'), 'SDP Operations customer is saved').toBeVisible();
+    await verifySavedInSearch('SDP Operations');
+    await page.getByText('Authorizations', { exact: true }).first().click();
+    await expect(cdwNoRadio, 'CDW Data No is saved for SDP Operations').toBeChecked();
+    await expect(cdwYesRadio, 'CDW Data Yes is not saved for SDP Operations').not.toBeChecked();
+  });
+
+  await test.step('Clicking No on Customer Type Suggestion keeps SDP Operations and CDW Data No', async () => {
+    await cdwYesRadio.check();
+    await expect(dialog, 'Customer Type Suggestion dialog is displayed').toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Yes' }), 'Yes button is displayed').toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'No' }), 'No button is displayed').toBeVisible();
+    await dialog.getByRole('button', { name: 'No' }).click();
+    await expect(dialog, 'Dialog closes after No').toBeHidden();
+    await expect(cdwNoRadio, 'CDW Data stays No after No').toBeChecked();
+    await expect(cdwYesRadio, 'CDW Data Yes is not selected after No').not.toBeChecked();
+    await page.getByText('Customer Details', { exact: true }).first().click();
+    await expect(customerType.locator('option:checked'), 'Customer Type stays SDP Operations after No').toHaveText('SDP Operations');
+    await page.getByText('Authorizations', { exact: true }).first().click();
   });
 
   await test.step('Selecting CDW Data Yes suggests Healthcare Operations', async () => {
@@ -858,6 +922,229 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
     await expect(page.getByText('The customer information was successfully saved.'), 'Customer information is saved').toBeVisible();
   });
 
+  await test.step('Verify the saved Healthcare Operations customer in Customer Search', async () => {
+    await verifySavedInSearch('Healthcare Operations');
+    await page.getByText('Authorizations', { exact: true }).first().click();
+    await expect(cdwYesRadio, 'CDW Data Yes is saved for Healthcare Operations').toBeChecked();
+    await expect(page.getByRole('checkbox'), 'All authorizations are listed').toHaveCount(totalAuthorizations);
+    for (let i = 0; i < totalAuthorizations; i++) {
+      await expect(page.getByRole('checkbox').nth(i), `Authorization ${i + 1} is saved as selected`).toBeChecked();
+    }
+  });
+
+  const verifyAuthorizationsUnchanged = async (type: string) => {
+    await page.getByText('Authorizations', { exact: true }).first().click();
+    await expect(page).toHaveURL(/\/customers\/edit\/\d+\/authorizations/);
+    await expect(cdwYesRadio, `CDW Data Yes is unchanged for ${type}`).toBeChecked();
+    await expect(page.getByRole('checkbox'), 'All authorizations are listed').toHaveCount(totalAuthorizations);
+    for (let i = 0; i < totalAuthorizations; i++) {
+      await expect(page.getByRole('checkbox').nth(i), `Authorization ${i + 1} is still selected for ${type}`).toBeChecked();
+    }
+  };
+
+  for (const [from, to] of [['Healthcare Operations', 'Other'], ['Other', 'Internal']]) {
+    await test.step(`Change Customer Type from ${from} to ${to}, save, and verify in Customer Search`, async () => {
+      await page.getByText('Customer Details', { exact: true }).first().click();
+      await expect(customerType.locator('option:checked'), `Customer Type starts as ${from}`).toHaveText(from);
+      await customerType.selectOption(to);
+      await expect(dialog, `No dialog is shown when changing from ${from} to ${to}`).toBeHidden();
+      if (to === 'Other') {
+        const contractorNo = page.getByRole('radio', { name: 'No' }).first();
+        const contractorYes = page.getByRole('radio', { name: 'Yes' }).first();
+        await expect(contractorNo, 'Is Contractor defaults to No').toBeChecked();
+        await contractorYes.check();
+        await expect(contractorYes, 'Is Contractor Yes is selected').toBeChecked();
+        await expect(contractorNo, 'Is Contractor No is cleared').not.toBeChecked();
+      }
+      await page.getByRole('button', { name: 'Save Changes' }).click();
+      await expect(page.getByText('The customer information was successfully saved.'), `${to} customer is saved`).toBeVisible();
+      await verifySavedInSearch(to, to !== 'Healthcare Operations');
+      await verifyAuthorizationsUnchanged(to);
+    });
+  }
+
+  const SOFTWARE_CATEGORY = 'AzureDevTest';
+  const SOFTWARE_COMMENTS = 'Automation Testing Purpose';
+  const softwareFilter = page.locator('input').first();
+  const nonEmptyRows = page.locator('table tbody tr:not(:has(td[colspan]))');
+
+  const chooseDialogOption = async (option: string) => {
+    const nativeSelect = dialog.locator('select').first();
+    if ((await nativeSelect.count()) > 0) {
+      await nativeSelect.selectOption({ label: option });
+    } else {
+      await dialog.locator('p-select').first().click();
+      await page.getByRole('option', { name: option, exact: true }).click();
+    }
+  };
+
+  const futureDate = () => {
+    const date = new Date();
+    date.setDate(date.getDate() + 30 + Math.floor(Math.random() * 300));
+    return `${String(date.getMonth() + 1).padStart(2, '0')}/${String(date.getDate()).padStart(2, '0')}/${date.getFullYear()}`;
+  };
+
+  const openManageSoftware = async () => {
+    await page.getByText('Manage Software', { exact: true }).first().click();
+    await expect(page).toHaveURL(/\/App\/software\/?$/);
+    await expect(page.getByRole('heading', { name: 'Manage Software' }), 'Manage Software heading is displayed').toBeVisible();
+  };
+
+  const searchSoftware = async (name: string) => {
+    await softwareFilter.fill(name);
+    await softwareFilter.press('Enter');
+    await expect(nonEmptyRows, `Filtering by '${name}' lists only that software`).toHaveCount(1);
+  };
+
+  const addSoftware = async (name: string) => {
+    await openManageSoftware();
+    await page.getByRole('button', { name: 'Add Software' }).click();
+    await expect(dialog, 'Add Software dialog is displayed').toBeVisible();
+    await expect(dialog.getByText('Add Software', { exact: true }), 'Add Software title is displayed').toBeVisible();
+    for (const label of ['Software Type', 'Software Category', 'Comments']) {
+      await expect(dialog.getByText(label, { exact: true }), `${label} label is displayed`).toBeVisible();
+    }
+    await expect(dialog.getByRole('button', { name: 'Save' }), 'Save button is displayed').toBeVisible();
+    await dialog.locator('input').first().fill(name);
+    await chooseDialogOption(SOFTWARE_CATEGORY);
+    await dialog.locator('textarea').fill(SOFTWARE_COMMENTS);
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog, 'Add Software dialog closes after Save').toBeHidden();
+    const firstRow = nonEmptyRows.first();
+    await expect(firstRow.locator('td').nth(0), 'Saved Software Type is on the first row').toHaveText(name);
+    await expect(firstRow.locator('td').nth(2), 'Saved Software Category is displayed').toHaveText(SOFTWARE_CATEGORY);
+    await expect(firstRow.locator('td').nth(3), 'Saved Comments are displayed').toHaveText(SOFTWARE_COMMENTS);
+  };
+
+  const openCustomerSoftwareTab = async () => {
+    await page.getByText('Manage Customers', { exact: true }).first().click();
+    await expect(page).toHaveURL(/\/App\/customers\/?$/);
+    await searchByAdAccount();
+    await expect(resultRows, 'Search returns the saved customer').toHaveCount(1);
+    await resultRows.first().getByRole('button', { name: 'Select' }).click();
+    await expect(page).toHaveURL(/\/App\/customers\/edit\/\d+/);
+    await page.getByText('Software', { exact: true }).first().click();
+    await expect(page.getByRole('heading', { name: 'Software Membership' }), 'Software Membership heading is displayed').toBeVisible();
+  };
+
+  const addSoftwareMembership = async (name: string) => {
+    await page.getByRole('button', { name: 'Add Software Membership' }).click();
+    await expect(dialog, 'Add Software Membership dialog is displayed').toBeVisible();
+    await expect(dialog.getByText('Add Software Membership', { exact: true }), 'Add Software Membership title is displayed').toBeVisible();
+    await expect(dialog.getByText('Software Type', { exact: true }), 'Software Type label is displayed').toBeVisible();
+    await expect(dialog.getByText('Expiration Date', { exact: true }), 'Expiration Date label is displayed').toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Cancel' }), 'Cancel button is displayed').toBeVisible();
+    await chooseDialogOption(name);
+    const expirationInput = dialog.locator('input').last();
+    const expiration = futureDate();
+    await expirationInput.click();
+    await expirationInput.pressSequentially(expiration);
+    await page.keyboard.press('Tab');
+    await expect(expirationInput, 'Expiration Date is entered').toHaveValue(expiration);
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('Software membership was added.'), 'Software membership is added').toBeVisible();
+    const membershipRow = nonEmptyRows.filter({ hasText: name });
+    await expect(membershipRow, `${name} is listed in Software Membership`).toHaveCount(1);
+    await expect(membershipRow.locator('td').nth(2), 'Expiration Date is displayed').toHaveText(/\d{1,2}\/\d{1,2}\/\d{2}/);
+    await expect(membershipRow.locator('td').nth(3), 'Software Category is displayed').toHaveText(SOFTWARE_CATEGORY);
+    await expect(membershipRow.getByRole('button', { name: 'Delete' }), 'Delete button is displayed').toBeVisible();
+  };
+
+  const openSoftwareMembers = async (name: string) => {
+    await openManageSoftware();
+    await searchSoftware(name);
+    await nonEmptyRows.first().getByRole('button', { name: 'Select' }).click();
+    await expect(page).toHaveURL(new RegExp(`/App/software/view/${name}`));
+    await expect(page.getByRole('heading', { name: `${name} Members` }), 'Software Members heading is displayed').toBeVisible();
+  };
+
+  const expectCustomerListedOnSoftware = async () => {
+    const member = nonEmptyRows.first();
+    await expect(nonEmptyRows, 'One member is listed').toHaveCount(1);
+    await expect(member.locator('td').nth(0), 'Member First Name is displayed').toHaveText('VHACDWBaseCamp');
+    await expect(member.locator('td').nth(1), 'Member Last Name is displayed').toHaveText('Test3');
+    await expect(member.locator('td').nth(2), 'Member AD Account is displayed').toHaveText(new RegExp(adAccount.replace('\\', '\\\\'), 'i'));
+    await expect(member.locator('td').nth(3), 'Member Email is displayed').toHaveText('VHACDWBaseCampTest3@va.gov');
+    await expect(member.locator('td').nth(4), 'Member Expiration Date is displayed').toHaveText(/\d{1,2}\/\d{1,2}\/\d{2}/);
+  };
+
+  const deleteSoftware = async (name: string) => {
+    await page.getByRole('button', { name: 'Delete Software' }).click();
+    await expect(dialog, 'Delete Software dialog is displayed').toBeVisible();
+    await expect(dialog.getByText('Delete Software', { exact: true }), 'Delete Software title is displayed').toBeVisible();
+    await expect(dialog.getByText(`Are you sure you want to delete ${name}?`), 'Delete confirmation message is displayed').toBeVisible();
+    await dialog.getByRole('button', { name: 'Delete' }).click();
+    await expect(dialog, 'Delete Software dialog closes').toBeHidden();
+  };
+
+  const expectSoftwareGone = async (name: string) => {
+    await openManageSoftware();
+    await softwareFilter.fill(name);
+    await softwareFilter.press('Enter');
+    await expect(nonEmptyRows, `${name} is no longer listed in Manage Software`).toHaveCount(0);
+  };
+
+  let softwareName = `AutomationTesting${nextWorkgroupSequence('software-counter.txt')}`;
+  await test.step('Add software, assign it to the customer, then delete the software', async () => {
+    await addSoftware(softwareName);
+    await openCustomerSoftwareTab();
+    await addSoftwareMembership(softwareName);
+    await openSoftwareMembers(softwareName);
+    await expectCustomerListedOnSoftware();
+    await deleteSoftware(softwareName);
+    await expectSoftwareGone(softwareName);
+    await openCustomerSoftwareTab();
+    await expect(nonEmptyRows, 'Customer has no software after the software is deleted').toHaveCount(0);
+  });
+
+  const firstSoftwareName = softwareName;
+  softwareName = `AutomationTesting${nextWorkgroupSequence('software-counter.txt')}`;
+  await test.step('Add software again, assign it, remove it from the customer, then delete the software', async () => {
+    await addSoftware(softwareName);
+    await openCustomerSoftwareTab();
+    await addSoftwareMembership(softwareName);
+    await openSoftwareMembers(softwareName);
+    await expectCustomerListedOnSoftware();
+
+    await openCustomerSoftwareTab();
+    await nonEmptyRows.filter({ hasText: softwareName }).getByRole('button', { name: 'Delete' }).click();
+    if (await dialog.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) {
+      await dialog.getByRole('button', { name: /^(Yes|Delete)$/ }).click();
+    }
+    await expect(nonEmptyRows.filter({ hasText: softwareName }), 'Software is removed from the customer').toHaveCount(0);
+
+    await openSoftwareMembers(softwareName);
+    await expect(nonEmptyRows, 'Customer no longer appears on the software').toHaveCount(0);
+    await deleteSoftware(softwareName);
+    await expectSoftwareGone(softwareName);
+  });
+
+  await test.step('Reopen the customer before deleting', async () => {
+    await page.getByText('Manage Customers', { exact: true }).first().click();
+    await expect(page).toHaveURL(/\/App\/customers\/?$/);
+    await searchByAdAccount();
+    await expect(resultRows, 'Search returns the saved customer').toHaveCount(1);
+    await resultRows.first().getByRole('button', { name: 'Select' }).click();
+    await expect(page).toHaveURL(/\/App\/customers\/edit\/\d+/);
+  });
+
+  await test.step('Change Customer Type from Internal to Research, which hides the Authorizations tab, save, and verify in Customer Search', async () => {
+    await page.getByText('Customer Details', { exact: true }).first().click();
+    const authorizationsTab = page.getByText('Authorizations', { exact: true });
+    await expect(authorizationsTab.first(), 'Authorizations tab is displayed for Internal').toBeVisible();
+    await expect(customerType.locator('option:checked'), 'Customer Type starts as Internal').toHaveText('Internal');
+    await customerType.selectOption('Research');
+    await expect(dialog, 'No dialog is shown when changing from Internal to Research').toBeHidden();
+    await expect(authorizationsTab, 'Authorizations tab is hidden for Research').toHaveCount(0);
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(page.getByText('The customer information was successfully saved.'), 'Research customer is saved').toBeVisible();
+    await verifySavedInSearch('Research', true);
+    await expect(authorizationsTab, 'Authorizations tab stays hidden for the saved Research customer').toHaveCount(0);
+  });
+
+  let customerId = '';
+  // Customer ID is shown in a read-only textbox.
+  const customerIdField = () => page.getByRole('textbox', { name: 'Customer ID' });
   await test.step('Delete the customer', async () => {
     await page.getByRole('button', { name: 'Back to Customer Search' }).click();
     await expect(page).toHaveURL(/\/App\/customers\/?$/);
@@ -865,6 +1152,10 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
     await expect(resultRows, 'Search returns the customer before deletion').toHaveCount(1);
     await resultRows.first().getByRole('button', { name: 'Select' }).click();
     await expect(page).toHaveURL(/\/App\/customers\/edit\/\d+/);
+    await expect(customerIdField(), 'Customer ID is displayed on the customer').toHaveValue(/^\d+$/);
+    customerId = await customerIdField().inputValue();
+    expect(customerId, 'Customer ID is collected before deleting').toMatch(/^\d+$/);
+    expect(page.url(), 'Customer ID matches the customer being opened').toContain(`/customers/edit/${customerId}`);
     await page.getByRole('button', { name: 'Delete Customer' }).click();
     await expect(dialog, 'Delete confirmation is displayed').toBeVisible();
     await confirmYes();
@@ -884,5 +1175,71 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
     await searchByAdAccount();
     await expect(selectButtons.first(), 'Deleted customers are listed when Show Deleted Customers is selected').toBeVisible();
     await expect(resultRows.filter({ hasText: phone }), 'The deleted customer is listed').toHaveCount(1);
+  });
+
+  const today = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const isoToday = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+  const usToday = `${today.getMonth() + 1}/${today.getDate()}/${String(today.getFullYear()).slice(-2)}`;
+  const historyRows = () => page.locator('table').filter({ visible: true }).first().locator('tbody tr');
+
+  await test.step('Open the deleted customer, which now lists every customer type it had', async () => {
+    const deletedRow = resultRows.filter({ hasText: phone });
+    for (const type of ['Healthcare Operations', 'SDP Operations', 'Other', 'Internal', 'Research']) {
+      await expect(deletedRow.locator('td:nth-child(4)'), `Deleted customer's Customer Type lists ${type}`).toContainText(type);
+    }
+    await deletedRow.scrollIntoViewIfNeeded();
+    await deletedRow.getByRole('button', { name: 'Select' }).click();
+    await expect(page).toHaveURL(new RegExp(`/App/customers/editdeleted/${customerId}$`));
+  });
+
+  await test.step('Deleted customer details match, with a blank Customer Type', async () => {
+    await expect(
+      page.getByRole('heading', { name: 'Manage Customer - VHACDWBaseCamp Test3 (Deleted)' }),
+      'Deleted customer heading is displayed',
+    ).toBeVisible();
+    await expect(customerIdField(), 'Customer ID matches the customer that was deleted').toHaveValue(customerId);
+    await expect(page.getByText(adAccount), 'AD Account is displayed').toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'First Name' }), 'First Name is displayed').toHaveValue('VHACDWBaseCamp');
+    await expect(page.getByRole('textbox', { name: 'Last Name' }), 'Last Name is displayed').toHaveValue('Test3');
+    await expect(page.getByRole('textbox', { name: 'Email Address' }), 'Email Address is displayed').toHaveValue('VHACDWBaseCampTest3@va.gov');
+    await expect(page.getByRole('textbox', { name: 'Phone' }), 'Phone is displayed').toHaveValue(phone);
+    await expect(page.getByRole('textbox', { name: 'Comments' }), 'Comments are displayed').toHaveValue('Automation Testing');
+    await expect(customerType, 'Customer Type is blank for a deleted customer').toHaveValue('');
+    await expect(page.getByRole('radio', { name: 'Yes' }).first(), 'Is Contractor Yes is displayed').toBeChecked();
+  });
+
+  await test.step('Account History: the second-to-last row has the current date and the Customer ID', async () => {
+    await page.getByText('History', { exact: true }).first().click();
+    await expect(page).toHaveURL(new RegExp(`/customers/editdeleted/${customerId}/history`));
+    await expect(page.getByRole('tab', { name: 'Account History' }), 'Account History tab is displayed').toBeVisible();
+    const rows = historyRows();
+    await expect(rows.first(), 'Account History lists rows').toBeVisible();
+    const count = await rows.count();
+    expect(count, 'Account History has at least two rows').toBeGreaterThan(1);
+    await rows.last().scrollIntoViewIfNeeded();
+    await expect(rows.nth(count - 2).locator('td').nth(0), 'Second-to-last row shows the Customer ID').toHaveText(customerId);
+    await expect(rows.nth(count - 2).locator('td').nth(1), 'Second-to-last row shows the current system date').toContainText(isoToday);
+    await expect(rows.last().locator('td').nth(0), 'Last row shows the Customer ID').toHaveText(customerId);
+    await expect(rows.last().locator('td').nth(1), 'Last row is the current record').toHaveText('Now');
+  });
+
+  await test.step('Membership History: the last two rows are the software memberships with correct dates', async () => {
+    await page.getByRole('tab', { name: 'Membership History' }).click();
+    await expect(page).toHaveURL(new RegExp(`/customers/edit/${customerId}/history/membership`));
+    const rows = historyRows();
+    await expect(rows.first(), 'Membership History lists rows').toBeVisible();
+    await rows.last().scrollIntoViewIfNeeded();
+    const count = await rows.count();
+    expect(count, 'Membership History has at least two rows').toBeGreaterThan(1);
+    const dateTime = new RegExp(`^${usToday.replace(/\//g, '\\/')}, \\d{1,2}:\\d{2}\\s[AP]M$`);
+    for (const [offset, name] of [[2, firstSoftwareName], [1, softwareName]] as const) {
+      const cells = rows.nth(count - offset).locator('td');
+      await expect(cells.nth(1), `${name}: PAccount ID is the Customer ID`).toHaveText(customerId);
+      await expect(cells.nth(2), 'PGroup Name is the software added').toHaveText(name);
+      await expect(cells.nth(3), `${name}: PGroup Type is Software`).toHaveText('Software');
+      await expect(cells.nth(5), `${name}: Added Date is today`).toHaveText(dateTime);
+      await expect(cells.nth(6), `${name}: Removed Date is today`).toHaveText(dateTime);
+    }
   });
 });

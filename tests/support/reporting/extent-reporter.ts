@@ -41,6 +41,7 @@ export interface ExtentReporterOptions {
   historyLimit?: number;
 }
 
+const ARTIFACT_KINDS = ['videos', 'traces', 'screenshots', 'attachments'];
 const LOG_LEVELS: LogLevel[] = ['info', 'pass', 'warning', 'fail', 'skip', 'error'];
 const META_ANNOTATIONS = ['author', 'category', 'device', 'description', 'testcase'];
 const PREFIX_TO_LEVEL: Record<string, LogLevel> = {
@@ -96,7 +97,7 @@ export default class ExtentReporter implements Reporter {
     this.rootSuite = suite;
     this.startTime = Date.now();
     this.outputDir = path.resolve(this.options.outputFolder);
-    this.dataDir = path.join(this.outputDir, 'data');
+    this.dataDir = path.join(this.outputDir, 'artifacts');
   }
 
   onStdOut(chunk: string | Buffer, _test?: TestCase, result?: TestResult) {
@@ -110,7 +111,8 @@ export default class ExtentReporter implements Reporter {
   async onEnd(result: FullResult) {
     const history = this.readHistory();
     fs.rmSync(this.dataDir, { recursive: true, force: true });
-    fs.mkdirSync(this.dataDir, { recursive: true });
+    fs.rmSync(path.join(this.outputDir, 'data'), { recursive: true, force: true });
+    for (const kind of ARTIFACT_KINDS) fs.mkdirSync(path.join(this.dataDir, kind), { recursive: true });
 
     const tests = this.rootSuite.allTests().map((t) => this.buildTest(t));
     const summary: RunSummary = {
@@ -349,6 +351,14 @@ export default class ExtentReporter implements Reporter {
 
   private copyAttachment(a: TestResult['attachments'][number]): AttachmentEntry {
     const entry: AttachmentEntry = { name: a.name, contentType: a.contentType };
+    if (a.name === 'Jira Links' && a.body) {
+      try {
+        entry.jiraLinks = JSON.parse(a.body.toString('utf8'));
+      } catch {
+        // Malformed payload: fall through and treat it as a regular attachment.
+      }
+      if (entry.jiraLinks) return entry;
+    }
     if (a.body && a.contentType.startsWith('text/plain') && a.body.length < 20_000) {
       entry.text = a.body.toString('utf8');
       return entry;
@@ -359,18 +369,35 @@ export default class ExtentReporter implements Reporter {
         const cached = this.copied.get(a.path);
         if (cached) return { ...entry, path: cached };
         const target = this.uniqueName(fs.readFileSync(a.path), path.extname(a.path) || this.ext(a.contentType));
-        fs.copyFileSync(a.path, path.join(this.dataDir, target));
-        this.copied.set(a.path, `data/${target}`);
-        entry.path = `data/${target}`;
+        const rel = this.artifactPath(a, target);
+        fs.copyFileSync(a.path, path.join(this.outputDir, rel));
+        this.copied.set(a.path, rel);
+        entry.path = rel;
       } else if (a.body) {
         const target = this.uniqueName(a.body, this.ext(a.contentType));
-        fs.writeFileSync(path.join(this.dataDir, target), a.body);
-        entry.path = `data/${target}`;
+        const rel = this.artifactPath(a, target);
+        fs.writeFileSync(path.join(this.outputDir, rel), a.body);
+        entry.path = rel;
       }
     } catch {
       // A missing or locked artifact must not break report generation.
     }
     return entry;
+  }
+
+  /** Relative (forward-slash) link under artifacts/<videos|traces|screenshots|attachments>. */
+  private artifactPath(a: TestResult['attachments'][number], file: string) {
+    const ct = a.contentType.split(';')[0];
+    const ext = path.extname(file).toLowerCase();
+    const kind =
+      ct.startsWith('video/') || ext === '.webm'
+        ? 'videos'
+        : a.name === 'trace' || ext === '.zip'
+          ? 'traces'
+          : ct.startsWith('image/')
+            ? 'screenshots'
+            : 'attachments';
+    return `artifacts/${kind}/${file}`;
   }
 
   private uniqueName(content: Buffer, ext: string) {

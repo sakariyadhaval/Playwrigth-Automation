@@ -22,6 +22,7 @@ import {
   reopenFilteredProvisionerTasks,
   verifyCreatedWorkgroupDetails,
   clickProcessRequest,
+  selectSubscriptionOption,
 } from './support/helpers';
 
 const JIRA_GENERATION_DELAY_MS = 5 * 60 * 1000;
@@ -56,7 +57,7 @@ async function waitForJiraGeneration(page: Page, workgroupName: string, requestP
 }
 
 test(
-  'Create a HCO Launchpad Workgroup with Default Environment and CNG Subscription',
+  'hco-launchpad-creation.spec -> Create a HCO Launchpad Workgroup with Default Environment and CNG Subscription',
   {
     annotation: {
       type: 'description',
@@ -200,8 +201,7 @@ test(
       ).toHaveValue(uniqueWorkgroupName);
       await expect(workgroupDescription, "Workgroup Description contains 'Test'").toHaveValue('Test');
 
-      await subscriptionDropdown.click();
-      await page.locator(E.SUBSCRIPTION_CNG_OPTION).click();
+      await selectSubscriptionOption(page, E.SUBSCRIPTION_CNG_OPTION);
       await expect(
         page.locator(E.SUBSCRIPTION_SELECTED_LABEL),
         'CNG is selected as the subscription',
@@ -252,13 +252,13 @@ test(
       const accountInput = page.locator(E.MEMBER_ACCOUNT_INPUT);
       await expect(accountInput).toBeVisible();
       const accountDescription = 'Account field and its search placeholder are displayed';
-      await expect(memberDialog.locator("xpath=.//label[normalize-space()='Account']"), accountDescription).toBeVisible();
+      await expect(memberDialog.getByText('Account', { exact: true }), accountDescription).toBeVisible();
       await expect(accountInput, accountDescription).toHaveAttribute('placeholder', 'Start typing...Lastname, Firstname');
 
       const pocCheckbox = page.locator(E.MEMBER_POC_CHECKBOX);
       const pocDescription = 'Is Point of Contact checkbox and description are displayed and unchecked by default';
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Is Point of Contact']"),
+        memberDialog.getByText('Is Point of Contact', { exact: true }),
         pocDescription,
       ).toBeVisible();
       await expect(pocCheckbox.locator('xpath=./ancestor::p-checkbox'), pocDescription).toBeVisible();
@@ -270,7 +270,7 @@ test(
       const resourceDescription =
         'Has permission to resources checkbox and description are displayed and checked by default';
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Has permission to resources']"),
+        memberDialog.getByText('Has permission to resources', { exact: true }),
         resourceDescription,
       ).toBeVisible();
       await expect(resourceCheckbox.locator('xpath=./ancestor::p-checkbox'), resourceDescription).toBeVisible();
@@ -282,7 +282,7 @@ test(
       const expirationDescription = 'Expiration Date field and calendar control are displayed';
       await expect(expirationInput).toBeVisible();
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Expiration Date']"),
+        memberDialog.getByText('Expiration Date', { exact: true }),
         expirationDescription,
       ).toBeVisible();
       await expect(expirationInput, expirationDescription).toBeVisible();

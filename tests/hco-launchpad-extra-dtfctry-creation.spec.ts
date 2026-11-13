@@ -29,6 +29,7 @@ import {
   verifyCreatedWorkgroupDetails,
   waitForJiraDelay,
   clickProcessRequest,
+  selectSubscriptionOption,
 } from './support/helpers';
 
 const EXPECTED_ASSIGNED_TASK_TYPES = [
@@ -66,7 +67,7 @@ async function waitForJiraGeneration(page: Page, workgroupName: string, requestP
 }
 
 test(
-  'Create a HCO LaunchpadExtra Workgroup with Default Environment, CNG Subscription and Azure Data Factory Resources (Linked Service and SHIR)',
+  'hco-launchpad-extra-dtfctry-creation.spec -> Create a HCO LaunchpadExtra Workgroup with Default Environment, CNG Subscription and Azure Data Factory Resources (Linked Service and SHIR)',
   {
     annotation: {
       type: 'description',
@@ -211,8 +212,7 @@ test(
       ).toHaveValue(uniqueWorkgroupName);
       await expect(workgroupDescription, "Workgroup Description contains 'Test'").toHaveValue('Test');
 
-      await subscriptionDropdown.click();
-      await page.locator(E.SUBSCRIPTION_CNG_OPTION).click();
+      await selectSubscriptionOption(page, E.SUBSCRIPTION_CNG_OPTION);
       await expect(page.locator(E.SUBSCRIPTION_SELECTED_LABEL), 'CNG is selected as the subscription').toHaveText(
         'CNG',
       );
@@ -249,13 +249,13 @@ test(
       const accountInput = page.locator(E.MEMBER_ACCOUNT_INPUT);
       await expect(accountInput).toBeVisible();
       const accountDescription = 'Account field and its search placeholder are displayed';
-      await expect(memberDialog.locator("xpath=.//label[normalize-space()='Account']"), accountDescription).toBeVisible();
+      await expect(memberDialog.getByText('Account', { exact: true }), accountDescription).toBeVisible();
       await expect(accountInput, accountDescription).toHaveAttribute('placeholder', 'Start typing...Lastname, Firstname');
 
       const pocCheckbox = page.locator(E.MEMBER_POC_CHECKBOX);
       const pocDescription = 'Is Point of Contact checkbox and description are displayed and unchecked by default';
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Is Point of Contact']"),
+        memberDialog.getByText('Is Point of Contact', { exact: true }),
         pocDescription,
       ).toBeVisible();
       await expect(pocCheckbox.locator('xpath=./ancestor::p-checkbox'), pocDescription).toBeVisible();
@@ -267,7 +267,7 @@ test(
       const resourceDescription =
         'Has permission to resources checkbox and description are displayed and checked by default';
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Has permission to resources']"),
+        memberDialog.getByText('Has permission to resources', { exact: true }),
         resourceDescription,
       ).toBeVisible();
       await expect(resourceCheckbox.locator('xpath=./ancestor::p-checkbox'), resourceDescription).toBeVisible();
@@ -279,7 +279,7 @@ test(
       const expirationDescription = 'Expiration Date field and calendar control are displayed';
       await expect(expirationInput).toBeVisible();
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Expiration Date']"),
+        memberDialog.getByText('Expiration Date', { exact: true }),
         expirationDescription,
       ).toBeVisible();
       await expect(expirationInput, expirationDescription).toBeVisible();
@@ -398,7 +398,7 @@ test(
       }
       for (const prodRow of await prodRows.all()) {
         const resourceName = ((await prodRow.locator('td').nth(1).textContent()) ?? '').trim();
-        const cancelButtons = prodRow.locator("xpath=.//button[normalize-space()='Cancel']");
+        const cancelButtons = prodRow.locator(E.buttonText('Cancel'));
         const description = `Cancel button is available and enabled for Prod resource: ${resourceName}`;
         await expect(cancelButtons, description).toHaveCount(1);
         await expect(cancelButtons.first(), description).toBeVisible();
@@ -433,7 +433,7 @@ test(
       const dataFactoryDialogDescription =
         "Selecting Azure Data Factory prompts the 'Azure Data Factory - Prod' dialog with the AzureDataLakeStorage and Instance fields";
       await expect(page.locator(E.MEMBER_DIALOG_TITLE), dataFactoryDialogDescription).toHaveText('Azure Data Factory - Prod');
-      await expect(form.locator("xpath=.//label[normalize-space()='AzureDataLakeStorage']"), dataFactoryDialogDescription).toBeVisible();
+      await expect(form.getByText('AzureDataLakeStorage', { exact: true }), dataFactoryDialogDescription).toBeVisible();
       await expect(form.locator("xpath=.//label[contains(normalize-space(),'Instance')]"), dataFactoryDialogDescription).toBeVisible();
 
       const dataLakeSelect = page.locator(E.DATA_LAKE_STORAGE_SELECT);
@@ -612,7 +612,7 @@ test(
         'Review Changes confirms there are no utility accounts or supporting documents, and shows Previous and Submit buttons';
       await expect(page.locator(E.REVIEW_NO_UTILITY_ACCOUNTS).first(), noneDescription).toBeVisible();
       await expect(page.locator(E.REVIEW_NO_DOCUMENTS).first(), noneDescription).toBeVisible();
-      await expect(page.locator("xpath=//button[normalize-space()='Previous']").first(), noneDescription).toBeVisible();
+      await expect(page.locator(E.buttonText('Previous')).first(), noneDescription).toBeVisible();
       await expect(page.locator(E.REVIEW_SUBMIT_BUTTON), noneDescription).toBeEnabled();
       await page.locator(E.REVIEW_SUBMIT_BUTTON).click();
     });

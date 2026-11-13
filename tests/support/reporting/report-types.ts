@@ -13,6 +13,7 @@ export interface AttachmentEntry {
   /** Relative to the report folder; missing when the source file no longer exists. */
   path?: string;
   text?: string;
+  jiraLinks?: { task: string; href: string }[];
 }
 
 export interface ErrorEntry {

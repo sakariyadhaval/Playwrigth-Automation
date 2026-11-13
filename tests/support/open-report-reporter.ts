@@ -9,9 +9,15 @@ export default class OpenReportReporter implements Reporter {
   }
 
   async onExit() {
-    if (process.env.CI || process.env.NO_OPEN_REPORT) return;
+    if (process.env.CI) return;
     const report = path.resolve(process.env.EXTENT_REPORT_DIR ?? 'extent-report', 'index.html');
-    spawn('cmd', ['/c', 'start', '""', report], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    // Verbatim args: Node's default quoting breaks `start ""` when the path contains spaces.
+    spawn('cmd', ['/c', 'start', '""', `"${report}"`], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+      windowsVerbatimArguments: true,
+    }).unref();
   }
 
   onEnd(_result: FullResult) {}

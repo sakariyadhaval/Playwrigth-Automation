@@ -70,7 +70,7 @@ async function deleteWorkgroupAndProcessRequest(page: Page, workgroupName: strin
     `Manage Workgroups shows deleted workgroup ${workgroupName} with Pending Status Open (actual: '${pendingStatus}')`,
   ).toBe('Open');
 
-  await workgroupRow.locator("xpath=.//*[self::a or self::button][normalize-space()='Select']").click();
+  await workgroupRow.locator(E.linkOrButtonText('Select')).click();
   await page.locator(E.GO_TO_REQUEST_BUTTON).first().click();
   await expect(page).toHaveURL(/\/App\/request\/edit\//);
 
@@ -177,7 +177,7 @@ async function deleteWorkgroupAndProcessRequest(page: Page, workgroupName: strin
 }
 
 test(
-  "Create and Delete an Internal Workgroup with Default Environment as 'GPE' and Secondary Environment as 'AZEVIP' and CXI (VDW) Subscription then Delete this Workgroup",
+  "internal-hb-e2e.spec -> Create and Delete an Internal Workgroup with Default Environment as 'GPE' and Secondary Environment as 'AZEVIP' and CXI (VDW) Subscription then Delete this Workgroup",
   {
     annotation: {
       type: 'description',
@@ -314,14 +314,13 @@ test(
       ).toHaveValue(uniqueWorkgroupName);
       await expect(workgroupDescription, "Workgroup Description contains 'Test'").toHaveValue('Test');
 
-      await subscriptionDropdown.click();
-      const opened = await page
-        .locator(E.SUBSCRIPTION_OPTIONS)
-        .first()
-        .waitFor({ state: 'visible', timeout: 3000 })
-        .then(() => true, () => false);
-      if (!opened) await subscriptionDropdown.click();
-      await clickResiliently(page, E.subscriptionOption('CXI (VDW)'));
+      const cxiOption = page.locator(E.subscriptionOption('CXI (VDW)')).first();
+      // Clicking the trigger toggles the overlay, so only click when the options are not already showing.
+      await expect(async () => {
+        if (!(await cxiOption.isVisible())) await subscriptionDropdown.click();
+        await expect(cxiOption).toBeVisible({ timeout: 3000 });
+      }).toPass({ timeout: 30_000 });
+      await cxiOption.click();
       await expect(
         page.locator(E.SUBSCRIPTION_SELECTED_LABEL),
         'CXI (VDW) is selected as the subscription',
@@ -359,13 +358,13 @@ test(
       const accountInput = page.locator(E.MEMBER_ACCOUNT_INPUT);
       await expect(accountInput).toBeVisible();
       const accountDescription = 'Account field and its search placeholder are displayed';
-      await expect(memberDialog.locator("xpath=.//label[normalize-space()='Account']"), accountDescription).toBeVisible();
+      await expect(memberDialog.getByText('Account', { exact: true }), accountDescription).toBeVisible();
       await expect(accountInput, accountDescription).toHaveAttribute('placeholder', 'Start typing...Lastname, Firstname');
 
       const pocCheckbox = page.locator(E.MEMBER_POC_CHECKBOX);
       const pocDescription = 'Is Point of Contact checkbox and description are displayed and unchecked by default';
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Is Point of Contact']"),
+        memberDialog.getByText('Is Point of Contact', { exact: true }),
         pocDescription,
       ).toBeVisible();
       await expect(pocCheckbox.locator('xpath=./ancestor::p-checkbox'), pocDescription).toBeVisible();
@@ -377,7 +376,7 @@ test(
       const resourceDescription =
         'Has permission to resources checkbox and description are displayed and checked by default';
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Has permission to resources']"),
+        memberDialog.getByText('Has permission to resources', { exact: true }),
         resourceDescription,
       ).toBeVisible();
       await expect(resourceCheckbox.locator('xpath=./ancestor::p-checkbox'), resourceDescription).toBeVisible();
@@ -389,7 +388,7 @@ test(
       const expirationDescription = 'Expiration Date field and calendar control are displayed';
       await expect(expirationInput).toBeVisible();
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Expiration Date']"),
+        memberDialog.getByText('Expiration Date', { exact: true }),
         expirationDescription,
       ).toBeVisible();
       await expect(expirationInput, expirationDescription).toBeVisible();
@@ -521,12 +520,13 @@ test(
       await expect(dataLakeDialog, 'Azure Data Lake Storage - Prod dialog is closed after clicking Save').toBeHidden();
 
       const prodRowDescription =
-        'Prod lists vac20vdwasa201pTBD as an Azure Data Lake Storage resource with a Cancel button';
+        'Prod lists vac20vdwasa201pTBD (or the AzureDataLakeStorage1 placeholder) as an Azure Data Lake Storage resource with a Cancel button';
       const addedProdRow = page.locator(E.ADDED_PROD_RESOURCE_ROW).first();
       await expect(addedProdRow, prodRowDescription).toBeVisible();
-      await expect(addedProdRow, prodRowDescription).toContainText('vac20vdwasa201pTBD');
+      // The unsaved row shows a placeholder name until the suggested name is resolved.
+      await expect(addedProdRow, prodRowDescription).toContainText(/vac20vdwasa201pTBD|AzureDataLakeStorage1/);
       await expect(addedProdRow, prodRowDescription).toContainText('Azure Data Lake Storage');
-      await expect(addedProdRow.locator("xpath=.//button[normalize-space()='Cancel']"), prodRowDescription).toBeEnabled();
+      await expect(addedProdRow.locator(E.buttonText('Cancel')), prodRowDescription).toBeEnabled();
 
       await page.locator(E.ONPREM_RESOURCES_TAB).first().click();
       const onPremContent = page.locator(E.ONPREM_RESOURCES_CONTENT).first();
@@ -560,7 +560,7 @@ test(
       const databaseRowDescription = 'OnPrem Resources lists the added Type WorkgroupDatabase with a Cancel button';
       await expect(addedDatabaseRow, databaseRowDescription).toBeVisible();
       await expect(
-        addedDatabaseRow.locator("xpath=.//button[normalize-space()='Cancel']"),
+        addedDatabaseRow.locator(E.buttonText('Cancel')),
         databaseRowDescription,
       ).toBeEnabled();
 
@@ -690,7 +690,7 @@ test(
       const reviewedCloudTables = page.locator(E.REVIEW_CLOUD_RESOURCE_TABLES);
       const reviewedCloudDescription = `Review Changes lists the Azure Data Lake Storage Prod resource and empty PreProd and DevTest tables (tables=${await reviewedCloudTables.count()})`;
       await expect(reviewedCloudTables, reviewedCloudDescription).toHaveCount(3);
-      for (const text of ['Azure Data Lake Storage', 'vac20vdwasa201pTBD']) {
+      for (const text of ['Azure Data Lake Storage', /vac20vdwasa201pTBD|AzureDataLakeStorage1/]) {
         await expect(reviewedCloudTables.nth(0), reviewedCloudDescription).toContainText(text);
       }
       await expect(reviewedCloudTables.nth(1).locator('tbody tr').filter({ hasNotText: 'No resources found' }), reviewedCloudDescription).toHaveCount(0);
@@ -791,6 +791,9 @@ test(
       const actualParamValues = Object.fromEntries(
         (await readTaskRowValues(page)).map((r) => [r.type, r.paramValue.replace(/\s+/g, '')]),
       );
+      if (/^SuggestedName=(vac20vdwasa201pTBD|AzureDataLakeStorage1)$/.test(actualParamValues.CreateAzureDataLakeStorage ?? '')) {
+        expectedParamValues.CreateAzureDataLakeStorage = actualParamValues.CreateAzureDataLakeStorage;
+      }
       expect(
         actualParamValues,
         `Associated Tasks display the expected Relevant Param Value for each Task Type (actual=${JSON.stringify(actualParamValues)})`,

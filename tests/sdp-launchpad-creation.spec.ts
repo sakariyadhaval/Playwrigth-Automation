@@ -46,7 +46,7 @@ async function waitForJiraGeneration(page: Page, workgroupName: string, requestP
 }
 
 test(
-  'Create an SDP Launchpad Workgroup with Default Environment and SDP Subscription',
+  'sdp-launchpad-creation.spec -> Create an SDP Launchpad Workgroup with Default Environment and SDP Subscription',
   {
     annotation: {
       type: 'description',
@@ -226,13 +226,13 @@ test(
       const accountInput = page.locator(E.MEMBER_ACCOUNT_INPUT);
       await expect(accountInput).toBeVisible();
       const accountDescription = 'Account field and its search placeholder are displayed';
-      await expect(memberDialog.locator("xpath=.//label[normalize-space()='Account']"), accountDescription).toBeVisible();
+      await expect(memberDialog.getByText('Account', { exact: true }), accountDescription).toBeVisible();
       await expect(accountInput, accountDescription).toHaveAttribute('placeholder', 'Start typing...Lastname, Firstname');
 
       const pocCheckbox = page.locator(E.MEMBER_POC_CHECKBOX);
       const pocDescription = 'Is Point of Contact checkbox and description are displayed and unchecked by default';
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Is Point of Contact']"),
+        memberDialog.getByText('Is Point of Contact', { exact: true }),
         pocDescription,
       ).toBeVisible();
       await expect(pocCheckbox.locator('xpath=./ancestor::p-checkbox'), pocDescription).toBeVisible();
@@ -244,7 +244,7 @@ test(
       const resourceDescription =
         'Has permission to resources checkbox and description are displayed and checked by default';
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Has permission to resources']"),
+        memberDialog.getByText('Has permission to resources', { exact: true }),
         resourceDescription,
       ).toBeVisible();
       await expect(resourceCheckbox.locator('xpath=./ancestor::p-checkbox'), resourceDescription).toBeVisible();
@@ -256,7 +256,7 @@ test(
       const expirationDescription = 'Expiration Date field and calendar control are displayed';
       await expect(expirationInput).toBeVisible();
       await expect(
-        memberDialog.locator("xpath=.//label[normalize-space()='Expiration Date']"),
+        memberDialog.getByText('Expiration Date', { exact: true }),
         expirationDescription,
       ).toBeVisible();
       await expect(expirationInput, expirationDescription).toBeVisible();
@@ -360,7 +360,7 @@ test(
         'Add Cloud Resource dropdown is not available for Prod, PreProd, and DevTest during creation',
       ).toHaveCount(0);
       await expect(
-        prodRows.locator("xpath=.//button[normalize-space()='Cancel']"),
+        prodRows.locator(E.buttonText('Cancel')),
         'Cancel button is not available for the default Prod resources during creation',
       ).toHaveCount(0);
 
@@ -488,7 +488,7 @@ test(
         'Review Changes confirms there are no utility accounts or supporting documents, and shows Previous and Submit buttons';
       await expect(page.locator(E.REVIEW_NO_UTILITY_ACCOUNTS).first(), noneDescription).toBeVisible();
       await expect(page.locator(E.REVIEW_NO_DOCUMENTS).first(), noneDescription).toBeVisible();
-      await expect(page.locator("xpath=//button[normalize-space()='Previous']").first(), noneDescription).toBeVisible();
+      await expect(page.locator(E.buttonText('Previous')).first(), noneDescription).toBeVisible();
       await expect(page.locator(E.REVIEW_SUBMIT_BUTTON), noneDescription).toBeEnabled();
       await page.locator(E.REVIEW_SUBMIT_BUTTON).click();
     });
