@@ -368,9 +368,11 @@ export default class ExtentReporter implements Reporter {
         if (!fs.existsSync(a.path)) return entry;
         const cached = this.copied.get(a.path);
         if (cached) return { ...entry, path: cached };
-        const target = this.uniqueName(fs.readFileSync(a.path), path.extname(a.path) || this.ext(a.contentType));
+        // Traces and videos run to hundreds of MB, so name them from path/size/mtime instead of reading their content.
+        const stat = fs.statSync(a.path);
+        const target = this.uniqueName(Buffer.from(`${path.resolve(a.path)}|${stat.size}|${stat.mtimeMs}`), path.extname(a.path) || this.ext(a.contentType));
         const rel = this.artifactPath(a, target);
-        fs.copyFileSync(a.path, path.join(this.outputDir, rel));
+        linkOrCopy(a.path, path.join(this.outputDir, rel));
         this.copied.set(a.path, rel);
         entry.path = rel;
       } else if (a.body) {
@@ -463,7 +465,7 @@ export default class ExtentReporter implements Reporter {
   private archive() {
     const stamp = new Date(this.startTime).toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const target = path.resolve(this.options.archiveFolder, `Report_${stamp}`);
-    fs.cpSync(this.outputDir, target, { recursive: true });
+    linkTree(this.outputDir, target);
   }
 
   private purgeOldReports() {
@@ -480,6 +482,28 @@ export default class ExtentReporter implements Reporter {
         // A report open in another program must not fail the run.
       }
     }
+  }
+}
+
+// Large files (videos/traces) are hard-linked so the archive is instant; they are only ever deleted, never rewritten.
+// Small files such as index.html and history.json are rewritten in place each run, so they must be real copies.
+function linkTree(src: string, dest: string) {
+  fs.mkdirSync(dest, { recursive: true });
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    const from = path.join(src, entry.name);
+    const to = path.join(dest, entry.name);
+    if (entry.isDirectory()) linkTree(from, to);
+    else if (fs.statSync(from).size < 5_000_000) fs.copyFileSync(from, to);
+    else linkOrCopy(from, to);
+  }
+}
+
+// Playwright never rewrites a finished artifact (test-results is deleted, not edited, on the next run), so a hard link is a safe instant copy.
+function linkOrCopy(from: string, to: string) {
+  try {
+    fs.linkSync(from, to);
+  } catch {
+    fs.copyFileSync(from, to);
   }
 }
 

@@ -1,6 +1,6 @@
 import { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
-import { config } from './support/config';
+import { appRoute, config } from './support/config';
 import * as E from './support/elements';
 import {
   assertClearanceDatasetEnabledAndSelected,
@@ -201,6 +201,9 @@ test(
       const cdwDescription = "'Are you using CDW Data?' is selected as No by default";
       await expect(page.locator(E.CDW_DATA_NO_RADIO), cdwDescription).toBeChecked();
       await expect(page.locator(E.CDW_DATA_YES_RADIO), cdwDescription).not.toBeChecked();
+      const cdwDisabledDescription = "'Are you using CDW Data?' is disabled for SDP Operations";
+      await expect(page.locator(E.CDW_DATA_YES_RADIO), cdwDisabledDescription).toBeDisabled();
+      await expect(page.locator(E.CDW_DATA_NO_RADIO), cdwDisabledDescription).toBeDisabled();
       const patientDescription =
         "'Will Patient identifying data ever be written to workgroup containers?' is selected as No by default";
       await expect(page.locator(E.PATIENT_DATA_NO_RADIO), patientDescription).toBeChecked();
@@ -527,7 +530,7 @@ test(
     });
 
     await test.step('Request details and associated tasks', async () => {
-      await expect(page).toHaveURL(/\/App\/request\/edit\//);
+      await expect(page).toHaveURL(appRoute(/\/request\/edit\//));
       const requestDetailsTab = page.locator(E.REQUEST_DETAILS_TAB).first();
       await expect(requestDetailsTab, 'Request Details tab is displayed').toBeVisible();
       await expect(requestDetailsTab, 'Request Details tab is displayed').toHaveAttribute('aria-selected', 'true');
@@ -609,7 +612,7 @@ test(
 
     await test.step('Provisioner Tasks', async () => {
       await page.getByText('Provision Resources', { exact: true }).click();
-      await expect(page).toHaveURL(/\/App\/task/);
+      await expect(page).toHaveURL(appRoute(/\/task/));
       await expect(page.locator(E.TASKS_HEADING).first(), 'Tasks page is displayed').toBeVisible();
 
       const provisionerTab = page.locator(E.PROVISIONER_TASKS_TAB).first();

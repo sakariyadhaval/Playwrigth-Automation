@@ -106,6 +106,9 @@
     const byProject = groupBy((t) => [t.project || 'default']);
     const failures = data.tests.filter((t) => t.status === 'failed' || t.status === 'flaky');
     const slowest = [...data.tests].sort((a, b) => b.duration - a.duration).slice(0, 8);
+    const mood = c.failed ? { face: '\u{1F622}', title: 'Some tests failed' }
+      : c.flaky || c.skipped || !c.total ? { face: '\u{1F610}', title: c.flaky ? 'Some tests were flaky' : 'Some tests were skipped' }
+      : { face: '\u{1F60A}', title: 'All tests passed' };
     const jiraByTest = data.tests
       .map((t) => ({ t, rows: [...new Map(t.attempts.flatMap((a) => a.attachments.flatMap((x) => x.jiraLinks || [])).map((r) => [r.task + r.href, r])).values()] }))
       .filter((x) => x.rows.length);
@@ -118,11 +121,11 @@
         <div class="card kpi flaky"><div class="value">${c.flaky}</div><div class="label">Flaky (passed on retry)</div></div>
         <div class="card kpi skip"><div class="value">${c.skipped}</div><div class="label">Skipped</div></div>
         <div class="card kpi rate"><div class="value">${pct(c.passed + c.flaky, c.total - c.skipped)}%</div><div class="label">Pass Rate</div></div>
-        <div class="card kpi time"><div class="value">${fmtDur(data.duration)}</div><div class="label">Duration</div></div>
+        <div class="card kpi time"><div class="value">${fmtDur(data.duration)} <span style="font-size:22px">&#9201;&#65039;</span></div><div class="label">Duration</div></div>
       </div>
       <div class="grid cols-4">
-        <div class="card"><h2>Tests</h2>${donut(STATUSES.map((s) => ({ label: s, value: c[s], color: COLORS[s] })), 'tests')}</div>
-        <div class="card"><h2>Steps</h2>${donut([
+        <div class="card"><h2>Tests<span title="${mood.title}" style="font-size:26px;vertical-align:middle;margin-left:2px">${mood.face}</span></h2>${donut(STATUSES.map((s) => ({ label: s, value: c[s], color: COLORS[s] })), 'tests')}</div>
+        <div class="card"><h2>Test Steps<svg width="26" height="26" viewBox="0 0 24 24" style="vertical-align:middle;margin-left:2px" aria-label="stairs"><path d="M2 21v-4h5v-4h5V9h5V5h5v16z" fill="#2563eb"/></svg></h2>${donut([
           { label: 'pass', value: sum('stepsPassed'), color: COLORS.passed },
           { label: 'fail', value: sum('stepsFailed'), color: COLORS.failed },
           { label: 'skip', value: sum('stepsSkipped'), color: COLORS.skipped },
@@ -138,6 +141,8 @@
           { label: 'fail / error', value: logCount('fail') + logCount('error'), color: COLORS.failed },
         ], 'events')}</div>
       </div>
+      <div class="card" style="margin-bottom:16px">      <h2>Test Table</h2><table><tr><th style="width:48px">No.</th><th>Test</th><th>Browser</th><th>Status</th><th class="num">Duration</th></tr>
+        ${slowest.map((t, i) => `<tr class="clickable" data-test="${t.id}"><td>${i + 1}</td><td>${esc(t.title)}</td><td>${esc(t.project)}</td><td>${badge(t.status)}</td><td class="num">${fmtDur(t.duration)}</td></tr>`).join('')}</table></div>
       <div class="grid cols-2">
         <div class="card trend"><h2>Execution Trend (last ${data.history.length} runs)</h2>${trend(data.history)}</div>
         <div class="card"><h2>Run Timeline</h2><table>
@@ -158,9 +163,7 @@
       <div class="card" style="margin-bottom:16px"><h2>Test Case Summary</h2><table><tr><th>Test Case</th><th>Description</th><th>Browser</th><th class="num">Steps</th><th class="num">Assertions</th><th>Execution Message</th><th>Trace</th><th>Status</th></tr>
         ${data.tests.map((t) => `<tr class="clickable" data-test="${t.id}"><td><b>${tcName(t)}</b></td><td class="muted">${esc(t.description || '-')}</td><td>${esc(t.project)}</td>
           <td class="num">${statsCell(t.stats, 'steps')}</td><td class="num">${statsCell(t.stats, 'assertions')}</td><td class="exec-msg-cell">${esc(t.executionMessage)}</td><td>${traceLink(t)}</td><td>${badge(t.status)}</td></tr>`).join('')}</table></div>
-      <div class="card" style="margin-bottom:16px"><h2>Jira Links</h2>${jiraByTest.length ? jiraByTest.map(({ t, rows }) => `<h3>${esc(tcName(t))}</h3>${jiraTable(rows)}`).join('') : '<div class="empty">No Jira links were captured</div>'}</div>
-      <div class="card"><h2>Slowest Tests</h2><table><tr><th>Test</th><th>Browser</th><th>Status</th><th class="num">Duration</th></tr>
-        ${slowest.map((t) => `<tr class="clickable" data-test="${t.id}"><td>${esc(t.title)}</td><td>${esc(t.project)}</td><td>${badge(t.status)}</td><td class="num">${fmtDur(t.duration)}</td></tr>`).join('')}</table></div>`;
+      <div class="card"><h2>Jira Links</h2>${jiraByTest.length ? jiraByTest.map(({ t, rows }) => `<h3>${esc(tcName(t))}</h3>${jiraTable(rows)}`).join('') : '<div class="empty">No Jira links were captured</div>'}</div>`;
     bindTestLinks();
   }
 

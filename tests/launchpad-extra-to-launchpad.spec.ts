@@ -243,13 +243,12 @@ test(
       await accountInput.pressSequentially('Sakariya');
       const accountOptions = page.locator(E.MEMBER_ACCOUNT_OPTIONS);
       const expectedAccount = 'Sakariya, Dhavalkumar - VA\\OITTAMSAKARD, Dhavalkumar.Sakariya@va.gov';
-      const accountSearchDescription = 'Account search displays the requested VA account among three matching options';
-      await expect(accountOptions, accountSearchDescription).toHaveCount(3);
-      const accountTexts = (await accountOptions.allTextContents()).map((t) => t.trim());
-      const accountIndex = accountTexts.indexOf(expectedAccount);
-      expect(accountIndex, 'Requested account was not present in the search suggestions.').toBeGreaterThanOrEqual(0);
-      const requestedAccountOption = accountOptions.nth(accountIndex);
-      await expect(requestedAccountOption, accountSearchDescription).toBeVisible();
+      // The number of matching accounts differs per environment, so wait for the requested one rather than a fixed count.
+      const requestedAccountOption = accountOptions.filter({ hasText: expectedAccount });
+      await expect(
+        requestedAccountOption,
+        'Account search displays the requested VA account among the matching options',
+      ).toBeVisible();
       await requestedAccountOption.click();
 
       const personaSection = page.locator(E.MEMBER_PERSONA_SECTION).first();

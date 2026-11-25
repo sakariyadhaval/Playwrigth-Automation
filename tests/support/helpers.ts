@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { expect, Locator, Page, test } from '@playwright/test';
-import { config } from './config';
+import { appRoute, config } from './config';
 import * as E from './elements';
 
 export const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -380,7 +380,7 @@ export async function completeProvisionerTask(
   await expect(completionDialog).toBeHidden();
   await waitForDialogMaskToClear(page);
   await clickBackToTaskSearch(page);
-  await expect(page).toHaveURL(/\/App\/task/);
+  await expect(page).toHaveURL(appRoute(/\/task/));
   await expect(page.locator(E.TASKS_HEADING).first()).toBeVisible();
 }
 
@@ -392,6 +392,7 @@ export interface WorkgroupDetailsOptions {
   secondaryEnvironment?: string;
   prodResourceTypes?: string[];
   onPremDatabase?: boolean;
+  verifyCdwRadiosDisabled?: boolean;
 }
 
 // A null launchpadType skips the Launchpad Type check.
@@ -409,6 +410,7 @@ export async function verifyCreatedWorkgroupDetails(
     secondaryEnvironment = 'None',
     prodResourceTypes = ['Azure Data Lake Storage', 'Azure Databricks'],
     onPremDatabase = false,
+    verifyCdwRadiosDisabled = false,
   } = options;
   await page.getByText('Manage Workgroups', { exact: true }).click();
   await expect(page).toHaveURL(new RegExp(config.workgroupsPath));
@@ -462,8 +464,18 @@ export async function verifyCreatedWorkgroupDetails(
   await assertDropdownEditable(page, E.SECONDARY_ENVIRONMENT_DROPDOWN, 'Secondary Environment');
   await assertBasicInfoFieldValue(page, 'workgroupStatus', 'Active');
 
+  if (verifyCdwRadiosDisabled) {
+    await page.locator(E.EDIT_CLEARANCES_LINK).first().click();
+    await expect(page.locator(E.CLEARANCES_HEADING).first(), 'Clearances page is displayed').toBeVisible();
+    const cdwDescription = "Clearances shows 'Are you using CDW Data?' as No with its options disabled";
+    await expect(page.locator(E.CDW_DATA_NO_RADIO), cdwDescription).toBeChecked();
+    await expect(page.locator(E.CDW_DATA_YES_RADIO), cdwDescription).toBeDisabled();
+    await expect(page.locator(E.CDW_DATA_NO_RADIO), cdwDescription).toBeDisabled();
+  }
+
   await page.locator(E.EDIT_MEMBERS_LINK).first().click();
-  const memberRow = page.locator(E.EDIT_MEMBER_ROW).first();
+
+  await page.locator(E.EDIT_MEMBERS_LINK).first().click();  const memberRow = page.locator(E.EDIT_MEMBER_ROW).first();
   const memberDescription = 'Members tab displays the added member, account, Publisher persona, and email';
   await expect(memberRow, memberDescription).toBeVisible();
   for (const text of ['Sakariya, Dhavalkumar', 'VA\\OITTAMSAKARD', 'Publisher', 'Dhavalkumar.Sakariya@va.gov']) {
@@ -755,7 +767,7 @@ export async function completeRemovalTask(
   ).not.toHaveCount(0);
   await waitForDialogMaskToClear(page);
   await clickBackToTaskSearch(page);
-  await expect(page).toHaveURL(/\/App\/task/);
+  await expect(page).toHaveURL(appRoute(/\/task/));
   await expect(page.locator(E.TASKS_HEADING).first()).toBeVisible();
 }
 
@@ -795,7 +807,7 @@ export async function completeDeleteRequestTasks(
     awaitPersonaGroupJiraPending = false,
   } = options;
   await page.getByText('Provision Resources', { exact: true }).click();
-  await expect(page).toHaveURL(/\/App\/task/);
+  await expect(page).toHaveURL(appRoute(/\/task/));
   await expect(page.locator(E.TASKS_HEADING).first()).toBeVisible();
   await reopenFilteredProvisionerTasks(page, workgroupName);
 
@@ -855,7 +867,7 @@ export const formatDate = (date: Date, longYear: boolean) => {
 export const INTERNAL_HB_ASSIGNED_TASK_TYPES = ['CreateWorkgroupDatabase', 'CreateAzureDataLakeStorage', 'AddPersonaGroup'];
 export const INTERNAL_HB_DEFAULT_ENVIRONMENT_SAVED_LABEL = 'GPE - National general purpose enclave (default)';
 export const INTERNAL_HB_SECONDARY_ENVIRONMENT_LABEL = 'AZEVIP - Hybrid environment with Dedicated Resource Group';
-export const ADLS_NAME_PATTERN = /^vac20vdwasa201p\d+$/;
+export const ADLS_NAME_PATTERN = /^vac20vdwasa201[pc]\d+$/;
 export const VA_ACCOUNT = 'VA\\OITTAMSAKARD';
 
 export interface TaskRowValues {

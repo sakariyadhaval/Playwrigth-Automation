@@ -24,9 +24,11 @@ export class HomePage {
   }
 
   async openManageWorkgroups(): Promise<ManageWorkgroupsPage> {
-    const homeUrl = this.page.url();
-    await this.manageWorkgroupsLink.click();
-    await expect(this.page).not.toHaveURL(homeUrl);
+    // Prod and cloud already land on Manage Workgroups, so there is no navigation to wait for.
+    if (!this.page.url().includes(config.workgroupsPath)) {
+      await this.manageWorkgroupsLink.click();
+      await expect(this.page).toHaveURL(new RegExp(config.workgroupsPath));
+    }
     expect(this.page.url(), 'Manage Workgroups page is displayed').toContain(config.workgroupsPath);
     return new ManageWorkgroupsPage(this.page);
   }

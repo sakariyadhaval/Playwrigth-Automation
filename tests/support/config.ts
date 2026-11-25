@@ -4,6 +4,8 @@ export const environments = {
   test: 'https://test.basecamp.cdw.va.gov/App/home',
   stage: 'https://stage.basecamp.cdw.va.gov/App/home',
   prod: 'https://basecamp.cdw.va.gov/App/workgroup',
+  // Azure-hosted build: served from the site root (no /App prefix) behind Microsoft Entra ID sign-in.
+  cloud: 'https://sdp-core-basecamp-wwa-basecamp-801p23251.azurewebsites.us/home',
 } as const;
 
 export type EnvironmentName = keyof typeof environments;
@@ -17,11 +19,40 @@ export const environmentName = requested as EnvironmentName;
 
 // Recorded video size; the browser window itself stays maximized.
 export const VIDEO_SIZE = { width: 1600, height: 900 };
+// Browser windows open maximized unless MAXIMIZED=false.
+export const MAXIMIZED = process.env.MAXIMIZED !== 'false';
+
+const effectiveBaseUrl = process.env.BASE_URL ?? environments[environmentName];
+
+// On-prem builds live under /App; the cloud build is served from the site root.
+const appPrefix = /^\/App(\/|$)/i.test(new URL(effectiveBaseUrl).pathname) ? '/App' : '';
+
+/** Application route with the environment's path prefix, e.g. appPath('/customers') -> '/App/customers'. */
+export function appPath(route: string): string {
+  return `${appPrefix}${route}`;
+}
+
+/** Absolute application URL for a route, e.g. appUrl('/customers'). */
+export function appUrl(route: string): string {
+  return new URL(appPath(route), effectiveBaseUrl).toString();
+}
+
+/** URL pattern for a route written without the prefix, e.g. appRoute(/\/customers\/edit\/\d+/). */
+export function appRoute(pattern: RegExp | string): RegExp {
+  const source = typeof pattern === 'string' ? pattern : pattern.source;
+  const flags = typeof pattern === 'string' ? '' : pattern.flags;
+  return new RegExp(appPrefix.replace(/\//g, '\\/') + source, flags);
+}
+
+// Saved Entra ID session for environments that require interactive sign-in (see tests/support/global-setup.ts).
+export const authStatePath =
+  environmentName === 'cloud' && !process.env.BASE_URL ? 'playwright/.auth/cloud.json' : undefined;
 
 export const config = {
-  baseUrl: environments[environmentName],
+  baseUrl: effectiveBaseUrl,
   expectedTitle: 'BaseCamp',
-  expectedPath: '/App/home',
-  workgroupsPath: '/App/workgroup',
-  newWorkgroupPath: '/App/workgroup/new',
+  // Prod opens directly on the workgroup page instead of home.
+  expectedPath: appPath(environmentName === 'prod' ? '/workgroup' : '/home'),
+  workgroupsPath: appPath('/workgroup'),
+  newWorkgroupPath: appPath('/workgroup/new'),
 };

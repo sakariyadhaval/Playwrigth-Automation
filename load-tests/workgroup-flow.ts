@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { expect, Page } from '@playwright/test';
-import { config } from '../tests/support/config';
+import { appRoute, config } from '../tests/support/config';
 import * as E from '../tests/support/elements';
 import { clickResiliently } from '../tests/support/helpers';
 
@@ -309,7 +309,7 @@ export async function runWorkgroupFlow(
 
   await timed('Go to Request', async () => {
     await page.locator(E.GO_TO_REQUEST_BUTTON).first().click();
-    await expect(page).toHaveURL(/\/App\/request\/edit\//, { timeout: STEP_TIMEOUT_MS });
+    await expect(page).toHaveURL(appRoute(/\/request\/edit\//), { timeout: STEP_TIMEOUT_MS });
     await expect(page.locator(E.REQUEST_DETAILS_TAB).first()).toBeVisible({ timeout: STEP_TIMEOUT_MS });
   });
 

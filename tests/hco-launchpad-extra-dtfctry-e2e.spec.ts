@@ -1,6 +1,6 @@
 import { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
-import { config } from './support/config';
+import { appRoute, config } from './support/config';
 import * as E from './support/elements';
 import {
   assertClearanceDatasetEnabledAndSelected,
@@ -113,7 +113,7 @@ async function deleteWorkgroupAndProcessRequest(
 
   await workgroupRow.locator(E.linkOrButtonText('Select')).click();
   await page.locator(E.GO_TO_REQUEST_BUTTON).first().click();
-  await expect(page).toHaveURL(/\/App\/request\/edit\//);
+  await expect(page).toHaveURL(appRoute(/\/request\/edit\//));
 
   const associatedTasksTab = page.locator(E.ASSOCIATED_TASKS_TAB).first();
   await associatedTasksTab.click();
@@ -177,7 +177,7 @@ async function completeRemovalTasksInOrder(
   removalTasks: string[],
 ) {
   await page.getByText('Provision Resources', { exact: true }).click();
-  await expect(page).toHaveURL(/\/App\/task/);
+  await expect(page).toHaveURL(appRoute(/\/task/));
   await expect(page.locator(E.TASKS_HEADING).first()).toBeVisible();
   // Jira tickets take about five minutes to generate after the request is processed.
   await waitForJiraDelay(processedAt);
@@ -793,7 +793,7 @@ test(
     });
 
     await test.step('Request details and associated tasks', async () => {
-      await expect(page).toHaveURL(/\/App\/request\/edit\//);
+      await expect(page).toHaveURL(appRoute(/\/request\/edit\//));
       const requestDetailsTab = page.locator(E.REQUEST_DETAILS_TAB).first();
       await expect(requestDetailsTab, 'Request Details tab is displayed').toBeVisible();
       await expect(requestDetailsTab, 'Request Details tab is displayed').toHaveAttribute('aria-selected', 'true');
@@ -875,7 +875,7 @@ test(
 
     await test.step('Provisioner Tasks', async () => {
       await page.getByText('Provision Resources', { exact: true }).click();
-      await expect(page).toHaveURL(/\/App\/task/);
+      await expect(page).toHaveURL(appRoute(/\/task/));
       await expect(page.locator(E.TASKS_HEADING).first(), 'Tasks page is displayed').toBeVisible();
 
       const provisionerTab = page.locator(E.PROVISIONER_TASKS_TAB).first();
