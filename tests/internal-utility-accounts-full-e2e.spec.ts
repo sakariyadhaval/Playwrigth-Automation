@@ -2,7 +2,7 @@ import { execFileSync } from 'child_process';
 import * as path from 'path';
 import { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
-import { config } from './support/config';
+import { appRoute, config } from './support/config';
 import * as E from './support/elements';
 import { APP_ACCOUNTS, ETL_ACCOUNTS } from './support/service-utility-accounts';
 import {
@@ -775,7 +775,7 @@ test(
     });
 
     await test.step('Request details and associated tasks', async () => {
-      await expect(page).toHaveURL(/\/App\/request\/edit\//);
+      await expect(page).toHaveURL(appRoute(/\/request\/edit\//));
       const requestDetailsTab = page.locator(E.REQUEST_DETAILS_TAB).first();
       await expect(requestDetailsTab, 'Request Details tab is displayed').toBeVisible();
       await expect(requestDetailsTab, 'Request Details tab is displayed').toHaveAttribute('aria-selected', 'true');
@@ -946,7 +946,7 @@ test(
 
     await test.step('Provisioner Tasks', async () => {
       await page.getByText('Provision Resources', { exact: true }).click();
-      await expect(page).toHaveURL(/\/App\/task/);
+      await expect(page).toHaveURL(appRoute(/\/task/));
       await expect(page.locator(E.TASKS_HEADING).first(), 'Tasks page is displayed').toBeVisible();
 
       createdWorkgroupName = `a_${uniqueWorkgroupName}`;
@@ -1330,7 +1330,7 @@ test(
 
       await deletedRow.locator(E.linkOrButtonText('Select')).click();
       await page.locator(E.GO_TO_REQUEST_BUTTON).first().click();
-      await expect(page).toHaveURL(/\/App\/request\/edit\//);
+      await expect(page).toHaveURL(appRoute(/\/request\/edit\//));
       const associatedTasksTab = page.locator(E.ASSOCIATED_TASKS_TAB).first();
       await associatedTasksTab.click();
       await expect(associatedTasksTab).toHaveAttribute('aria-selected', 'true');
@@ -1400,7 +1400,7 @@ test(
 
     await test.step('Complete delete request tasks', async () => {
       await page.getByText('Provision Resources', { exact: true }).click();
-      await expect(page).toHaveURL(/\/App\/task/);
+      await expect(page).toHaveURL(appRoute(/\/task/));
       await expect(page.locator(E.TASKS_HEADING).first()).toBeVisible();
       await reopenFilteredProvisionerTasks(page, createdWorkgroupName);
       // Complete RevokeAppAccountPermission before RemoveAppAccount, and DeleteWorkgroup last.

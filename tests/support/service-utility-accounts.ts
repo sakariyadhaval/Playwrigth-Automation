@@ -1,5 +1,5 @@
 // Ported from ServiceUtilityAccounts.java.
-export const APP_ACCOUNTS = ['va\\VAaArasi3241App', 'va\\VAagbcsync5App', 'va\\VAaKalai320App'];
+export const APP_ACCOUNTS = ['vhamaster\\a_krishdb1_App', 'va\\VAaArasi3241App', 'va\\VAagbcsync5App', 'va\\VAaKalai320App'];
 
 export const ETL_ACCOUNTS = ['va\\VAaArasi3241ETL', 'va\\VAagbcsync5ETL', 'va\\VAaKalai320ETL'];
 
@@ -12,6 +12,7 @@ export const SSIS_ACCOUNTS = ['va\\VAaBasecampTestSSIS', 'va\\VAaBasecampTest2SS
 export const SSAS_ACCOUNTS = ['va\\VAaBasecampTestSSAS', 'va\\VAaBasecampTest2SSAS'];
 
 export const ALL_ACCOUNTS = [
+  'vhamaster\\a_krishdb1_App',
   'va\\VAaArasi3241App',
   'va\\VAaArasi3241ETL',
   'va\\VAagbcsync5App',

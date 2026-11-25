@@ -1,7 +1,7 @@
-import { test as base, expect, BrowserContext, Page } from '@playwright/test';
+import { test as base, expect, Browser, BrowserContext, Page, TestInfo, WorkerInfo } from '@playwright/test';
 import * as path from 'path';
 import { attachJiraLinkTable } from './helpers';
-import { config, VIDEO_SIZE } from './config';
+import { authStatePath, config, environmentName, MAXIMIZED, VIDEO_SIZE } from './config';
 
 // The first navigation to BaseCamp intermittently fails or is interrupted by sign-in redirects; retrying succeeds.
 function retryTransientGoto(page: Page) {
@@ -57,7 +57,45 @@ async function patchBaseCampContext(context: BrowserContext) {
   });
 }
 
-export const test = base.extend<{ jiraLinkReport: void }>({
+async function attachFailureEvidence(page: Page, testInfo: TestInfo) {
+  const failed = testInfo.status !== testInfo.expectedStatus;
+  const screenshot = failed ? await page.screenshot().catch(() => undefined) : undefined;
+  const video = page.video();
+  await page.close();
+  if (screenshot) await testInfo.attach('screenshot', { body: screenshot, contentType: 'image/png' });
+  if (video) await testInfo.attach('video', { path: await video.path(), contentType: 'video/webm' });
+}
+
+type SharedContextFn = (args: { browser: Browser }, use: (context: BrowserContext) => Promise<void>, workerInfo: WorkerInfo) => Promise<void>;
+
+// All tests in the worker share one browser window and context; each test gets its own tab.
+// Playwright's recordVideo captures at the requested size (page.screencast is capped at 800px and looks blurry),
+// and a video is finished when its page closes, so a per-test tab gives one sharp video per test.
+const sharedContextFixture: [SharedContextFn, { scope: 'worker' }] = [
+  async ({ browser }, use, workerInfo) => {
+    const context = await browser.newContext({
+      viewport: MAXIMIZED ? null : VIDEO_SIZE,
+      baseURL: process.env.BASE_URL ?? config.baseUrl,
+      storageState: authStatePath,
+      recordVideo: { dir: path.join(workerInfo.project.outputDir, `.shared-video-${workerInfo.workerIndex}`), size: VIDEO_SIZE },
+    });
+    await patchBaseCampContext(context);
+    // Anchor tab keeps the window open while per-test tabs open and close.
+    const anchor = await context.newPage();
+    await anchor.setContent(
+      '<title>Playwright session</title><body style="font-family:sans-serif;text-align:center;margin-top:20vh;color:#555">' +
+        '<h2>Playwright test session</h2><p>This tab keeps the browser window open. Tests run in the other tabs.</p></body>',
+    );
+    await use(context);
+    await context.close();
+  },
+  { scope: 'worker' as const },
+];
+
+// The cloud build needs an interactive Entra ID sign-in, so every test reuses one signed-in window instead of opening its own.
+const useSharedWindow = environmentName === 'cloud';
+
+export const test = base.extend<{ jiraLinkReport: void }, { sharedContext: BrowserContext }>({
   jiraLinkReport: [
     async ({}, use) => {
       await use();
@@ -65,45 +103,35 @@ export const test = base.extend<{ jiraLinkReport: void }>({
     },
     { auto: true },
   ],
-  page: async ({ page }, use) => {
-    retryTransientGoto(page);
-    await use(page);
+  sharedContext: sharedContextFixture,
+  page: async ({ page, sharedContext }, use, testInfo) => {
+    if (!useSharedWindow) {
+      retryTransientGoto(page);
+      await use(page);
+      return;
+    }
+    const tab = await sharedContext.newPage();
+    retryTransientGoto(tab);
+    await use(tab);
+    await attachFailureEvidence(tab, testInfo);
   },
-  context: async ({ context }, use) => {
+  context: async ({ context, sharedContext }, use) => {
+    if (useSharedWindow) {
+      await use(sharedContext);
+      return;
+    }
     await patchBaseCampContext(context);
     await use(context);
   },
 });
 
-// All tests in the worker share one browser window and context; each test gets its own tab.
-// Playwright's recordVideo captures at the requested size (page.screencast is capped at 800px and looks blurry),
-// and a video is finished when its page closes, so a per-test tab gives one sharp video per test.
-export const sharedBrowserTest = test.extend<object, { sharedContext: BrowserContext }>({
-  sharedContext: [
-    async ({ browser }, use, workerInfo) => {
-      const context = await browser.newContext({
-        viewport: null,
-        baseURL: process.env.BASE_URL ?? config.baseUrl,
-        recordVideo: { dir: path.join(workerInfo.project.outputDir, `.shared-video-${workerInfo.workerIndex}`), size: VIDEO_SIZE },
-      });
-      await patchBaseCampContext(context);
-      // Anchor tab keeps the window open while per-test tabs open and close.
-      await context.newPage();
-      await use(context);
-      await context.close();
-    },
-    { scope: 'worker' },
-  ],
+// Always uses the shared window, whatever the environment.
+export const sharedBrowserTest = test.extend<object>({
   page: async ({ sharedContext }, use, testInfo) => {
     const page = await sharedContext.newPage();
     retryTransientGoto(page);
     await use(page);
-    const failed = testInfo.status !== testInfo.expectedStatus;
-    const screenshot = failed ? await page.screenshot().catch(() => undefined) : undefined;
-    const video = page.video();
-    await page.close();
-    if (screenshot) await testInfo.attach('screenshot', { body: screenshot, contentType: 'image/png' });
-    if (video) await testInfo.attach('video', { path: await video.path(), contentType: 'video/webm' });
+    await attachFailureEvidence(page, testInfo);
   },
 });
 

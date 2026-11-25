@@ -126,6 +126,8 @@ export const MANAGE_WORKGROUPS_TABLE =
             xpath("//table[.//th[normalize-space()='Pending Status'] and .//th[normalize-space()='Type']]");
 export const EDIT_MEMBERS_LINK =
             linkOrButton("Members");
+export const EDIT_CLEARANCES_LINK =
+            linkOrButton("Clearances");
 export const EDIT_PERMISSIONED_RESOURCES_LINK =
             linkOrButton("Permissioned Resources");
 export const EDIT_MEMBER_ROW =

@@ -4,9 +4,12 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "test": "playwright test",
     "test:all": "powershell -NoProfile -File run-all-single.ps1",
     "load": "playwright test --config playwright.load.config.ts hco-na-load.spec.ts",
-    "load:artillery": "playwright test --config playwright.load.config.ts artillery-runner.spec.ts"
+    "load:artillery": "playwright test --config playwright.load.config.ts artillery-runner.spec.ts",
+    "test:agentic": "playwright test --config agentic-validation/playwright.agentic.config.ts",
+    "test:agentic:unit": "playwright test --config agentic-validation/playwright.agentic.config.ts tests/unit"
   },
   "keywords": [],
   "author": "",

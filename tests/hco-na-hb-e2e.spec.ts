@@ -1,6 +1,6 @@
 import { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
-import { config } from './support/config';
+import { appRoute, config } from './support/config';
 import * as E from './support/elements';
 import {
   assertEditFieldValue,
@@ -79,7 +79,7 @@ async function deleteWorkgroupAndProcessRequest(page: Page, workgroupName: strin
 
   await workgroupRow.locator(E.linkOrButtonText('Select')).click();
   await page.locator(E.GO_TO_REQUEST_BUTTON).first().click();
-  await expect(page).toHaveURL(/\/App\/request\/edit\//);
+  await expect(page).toHaveURL(appRoute(/\/request\/edit\//));
 
   const associatedTasksTab = page.locator(E.ASSOCIATED_TASKS_TAB).first();
   await associatedTasksTab.click();
@@ -139,7 +139,7 @@ async function deleteWorkgroupAndProcessRequest(page: Page, workgroupName: strin
 }
 
 test(
-  "hco-na-e2e.spec -> Create and Delete a HCO Workgroup with Default Environment as 'GPE' and Secondary Environment as 'AZEVIP' and CDW Subscription then Delete this Workgroup",
+  "hco-na-e2e.spec -> Create and Delete a HCO Workgroup with Default Environment as 'GPE' and Secondary Environment as 'AZEVIP' and CDW Subscription then Delete this Workgroup (Datalakestorage + Workgroupdatabase)",
   {
     annotation: {
       type: 'description',
@@ -367,17 +367,12 @@ test(
 
       await accountInput.pressSequentially('Sakariya');
       const accountOptions = page.locator(E.MEMBER_ACCOUNT_OPTIONS);
-      await expect(accountOptions).toHaveCount(3);
       const expectedAccount = 'Sakariya, Dhavalkumar - VA\\OITTAMSAKARD, Dhavalkumar.Sakariya@va.gov';
-      const accountTexts = (await accountOptions.allTextContents()).map((t) => t.trim());
-      const accountIndex = accountTexts.indexOf(expectedAccount);
-      if (accountIndex < 0) {
-        throw new Error('Requested account was not present in the search suggestions.');
-      }
-      const requestedAccountOption = accountOptions.nth(accountIndex);
+      // The number of matching accounts differs per environment, so wait for the requested one rather than a fixed count.
+      const requestedAccountOption = accountOptions.filter({ hasText: expectedAccount });
       await expect(
         requestedAccountOption,
-        'Account search displays the requested VA account among three matching options',
+        'Account search displays the requested VA account among the matching options',
       ).toBeVisible();
       await requestedAccountOption.click();
 
@@ -712,7 +707,7 @@ test(
     });
 
     await test.step('Request details and associated tasks', async () => {
-      await expect(page).toHaveURL(/\/App\/request\/edit\//);
+      await expect(page).toHaveURL(appRoute(/\/request\/edit\//));
       const requestDetailsTab = page.locator(E.REQUEST_DETAILS_TAB).first();
       await expect(requestDetailsTab, 'Request Details tab is displayed').toBeVisible();
       await expect(requestDetailsTab, 'Request Details tab is displayed').toHaveAttribute('aria-selected', 'true');
@@ -800,7 +795,7 @@ test(
 
     await test.step('Provisioner Tasks', async () => {
       await page.getByText('Provision Resources', { exact: true }).click();
-      await expect(page).toHaveURL(/\/App\/task/);
+      await expect(page).toHaveURL(appRoute(/\/task/));
       await expect(page.locator(E.TASKS_HEADING).first(), 'Tasks page is displayed').toBeVisible();
 
       const provisionerTab = page.locator(E.PROVISIONER_TASKS_TAB).first();

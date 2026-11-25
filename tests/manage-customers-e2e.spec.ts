@@ -1,5 +1,6 @@
+import type { Page } from '@playwright/test';
 import { sharedBrowserTest as test, expect } from './support/fixtures';
-import { config } from './support/config';
+import { appPath, appRoute, appUrl, config } from './support/config';
 import * as E from './support/elements';
 import { nextWorkgroupSequence } from './support/helpers';
 
@@ -21,7 +22,7 @@ test('manage-customers.spec -> Manage Customers: verify the page layout, search 
   const homeUrl = page.url();
   await page.getByText('Manage Customers', { exact: true }).first().click();
   await expect(page).not.toHaveURL(homeUrl);
-  expect(page.url(), 'Manage Customers page is displayed').toContain('/App/customers');
+  expect(page.url(), 'Manage Customers page is displayed').toContain(appPath('/customers'));
 
   await expect(
     page.getByRole('heading', { name: 'Manage Customers' }),
@@ -60,7 +61,7 @@ test('manage-customers.spec -> Manage Customers: verify the page layout, search 
 
 test('Manage Customers: search with each criteria using values from the first listed customer', async ({ page }) => {
   test.setTimeout(5 * 60 * 1000);
-  await page.goto((process.env.BASE_URL ?? config.baseUrl).replace(/\/home.*$/, '') + '/customers');
+  await page.goto(appUrl('/customers'));
 
   const rows = page.locator('table tbody tr');
   await expect(rows.first(), 'Customer table lists customers').toBeVisible();
@@ -155,9 +156,8 @@ test('Manage Customers: search with each criteria using values from the first li
   });
 });
 
-test('Manage Customers: open the first customer with Select and verify its details and tabs', async ({ page }) => {
-  test.setTimeout(3 * 60 * 1000);
-  const customersUrl = (process.env.BASE_URL ?? config.baseUrl).replace(/\/home.*$/, '') + '/customers';
+async function openFirstCustomer(page: Page) {
+  const customersUrl = appUrl('/customers');
   await page.goto(customersUrl);
 
   const rows = page.locator('table tbody tr');
@@ -171,7 +171,7 @@ test('Manage Customers: open the first customer with Select and verify its detai
 
   await test.step('Select opens the customer', async () => {
     await rows.first().getByRole('button', { name: 'Select' }).click();
-    await expect(page, 'Customer edit page is displayed').toHaveURL(/\/App\/customers\/edit\/\d+/);
+    await expect(page, 'Customer edit page is displayed').toHaveURL(appRoute(/\/customers\/edit\/\d+/));
     await expect(
       page.getByRole('heading', { name: `Manage Customer - ${firstName} ${lastName}` }),
       'Heading shows the selected customer',
@@ -233,14 +233,13 @@ test('Manage Customers: open the first customer with Select and verify its detai
 
   await test.step('Back to Customer Search returns to the list', async () => {
     await page.getByRole('button', { name: 'Back to Customer Search' }).click();
-    await expect(page, 'Manage Customers list is displayed').toHaveURL(/\/App\/customers$/);
+    await expect(page, 'Manage Customers list is displayed').toHaveURL(appRoute(/\/customers$/));
     await expect(rows.first(), 'Customer table lists customers again').toBeVisible();
   });
-});
+}
 
-test('Manage Customers: open a random customer with Select, collect its details, and search with them', async ({ page }) => {
-  test.setTimeout(5 * 60 * 1000);
-  const customersUrl = (process.env.BASE_URL ?? config.baseUrl).replace(/\/home.*$/, '') + '/customers';
+async function openRandomCustomer(page: Page) {
+  const customersUrl = appUrl('/customers');
   await page.goto(customersUrl);
 
   const rows = page.locator('table tbody tr');
@@ -259,7 +258,7 @@ test('Manage Customers: open a random customer with Select, collect its details,
   const details = { firstName: '', lastName: '', email: '', phone: '', customerType: '' };
   await test.step(`Select row ${picked.index + 1} and collect its details`, async () => {
     await rows.nth(picked.index).getByRole('button', { name: 'Select' }).click();
-    await expect(page, 'Customer edit page is displayed').toHaveURL(/\/App\/customers\/edit\/\d+/);
+    await expect(page, 'Customer edit page is displayed').toHaveURL(appRoute(/\/customers\/edit\/\d+/));
     await expect(page.getByText(picked.adAccount, { exact: true }), 'AD Account matches the list').toBeVisible();
     const firstName = page.getByRole('textbox', { name: 'First Name' });
     await expect(firstName).not.toHaveValue('');
@@ -271,7 +270,7 @@ test('Manage Customers: open a random customer with Select, collect its details,
     expect(details.email, 'Details email matches the list').toBe(picked.email);
     expect(details.customerType, 'Details customer type matches the list').toBe(picked.customerType);
     await page.getByRole('button', { name: 'Back to Customer Search' }).click();
-    await expect(page, 'Manage Customers list is displayed').toHaveURL(/\/App\/customers$/);
+    await expect(page, 'Manage Customers list is displayed').toHaveURL(appRoute(/\/customers$/));
     await expect(rows.first()).toBeVisible();
   });
 
@@ -351,6 +350,12 @@ test('Manage Customers: open a random customer with Select, collect its details,
       }, { message: 'Every result Customer Type contains the searched value' })
       .toBe(true);
   });
+}
+
+test('Manage Customers: open the first customer and verify its details and tabs, then open a random customer, collect its details, and search with them', async ({ page }) => {
+  test.setTimeout(8 * 60 * 1000);
+  await test.step('Open the first customer and verify its details and tabs', () => openFirstCustomer(page));
+  await test.step('Open a random customer, collect its details, and search with them', () => openRandomCustomer(page));
 });
 
 const lower = (v: string) => v.toLowerCase();
@@ -359,6 +364,16 @@ const dateKey = (v: string) => {
   if (!m) return Number.NaN;
   const hour = (Number(m[4]) % 12) + (m[6].toUpperCase() === 'PM' ? 12 : 0);
   return new Date(2000 + Number(m[3]), Number(m[1]) - 1, Number(m[2]), hour, Number(m[5])).getTime();
+};
+
+// The server's text collation differs from both char-code and ICU order for punctuation ("a@x" before "a1@x", "Abdul, S" before "Abdul-B"),
+// so a neighbouring pair counts as ordered when either comparison accepts it.
+const collator = new Intl.Collator('en');
+const inOrder = (prev: string | number, next: string | number, direction: string) => {
+  const sign = direction === 'ascending' ? 1 : -1;
+  if (typeof prev !== 'string' || typeof next !== 'string') return sign * (Number(next) - Number(prev)) >= 0;
+  const ordinal = prev < next ? -1 : prev > next ? 1 : 0;
+  return sign * ordinal <= 0 || sign * collator.compare(prev, next) <= 0;
 };
 
 // Blank values sort before every value when ascending and after every value when descending.
@@ -372,7 +387,7 @@ function isSorted<T extends string | number>(values: string[], direction: string
   }
   const keys = values.filter((v) => v !== '').map(key);
   if (keys.some((k) => Number.isNaN(k))) return false;
-  return keys.every((k, i) => i === 0 || (direction === 'ascending' ? keys[i - 1] <= k : keys[i - 1] >= k));
+  return keys.every((k, i) => i === 0 || inOrder(keys[i - 1], k, direction));
 }
 
 const SORT_COLUMNS: { name: string; col: number; key?: (v: string) => string | number; unique?: boolean }[] = [
@@ -385,9 +400,8 @@ const SORT_COLUMNS: { name: string; col: number; key?: (v: string) => string | n
   { name: 'Auth Expiration Date', col: 7, key: dateKey },
 ];
 
-test('Manage Customers: sorting each column ascending and descending orders the customers correctly', async ({ page }) => {
-  test.setTimeout(5 * 60 * 1000);
-  await page.goto((process.env.BASE_URL ?? config.baseUrl).replace(/\/home.*$/, '') + '/customers');
+async function verifySorting(page: Page) {
+  await page.goto(appUrl('/customers'));
   const rows = page.locator('table tbody tr');
   await expect(rows.first(), 'Customer table lists customers').toBeVisible();
   const column = async (col: number) =>
@@ -422,11 +436,10 @@ test('Manage Customers: sorting each column ascending and descending orders the 
       }
     });
   }
-});
+}
 
-test('Manage Customers: pagination moves forward, back, to the last page and first page', async ({ page }) => {
-  test.setTimeout(3 * 60 * 1000);
-  await page.goto((process.env.BASE_URL ?? config.baseUrl).replace(/\/home.*$/, '') + '/customers');
+async function verifyPagination(page: Page) {
+  await page.goto(appUrl('/customers'));
   const rows = page.locator('table tbody tr');
   await expect(rows.first(), 'Customer table lists customers').toBeVisible();
 
@@ -503,12 +516,12 @@ test('Manage Customers: pagination moves forward, back, to the last page and fir
     await expect.poll(names, { message: 'Page 1 lists the original customers again' }).toEqual(page1);
     await expect(firstPage, 'First Page is disabled on page 1').toHaveClass(/p-disabled/);
   });
-});
+}
 
-test('Manage Customers: Add Customer opens the New Customer page and Submit shows mandatory field errors then allows successful submission then change customer types to different values and add softwares then finally delete it', async ({ page }) => {
+async function addAndDeleteCustomer(page: Page) {
   await test.step('Pre-clean: delete the test customer if it already exists', async () => {
     const testAccount = 'vhamaster\\VHACDWBaseCampTest3';
-    await page.goto((process.env.BASE_URL ?? config.baseUrl).replace(/\/home.*$/, '') + '/customers');
+    await page.goto(appUrl('/customers'));
     await expect(page.locator('table tbody tr').first(), 'Customer table lists customers').toBeVisible();
 
     const option = page.locator("li[role='option'][aria-label='AD Account starts with']");
@@ -533,11 +546,11 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
     const select = page.getByRole('button', { name: 'Select' });
     while ((await select.count()) > 0) {
       await select.first().click();
-      await expect(page).toHaveURL(/\/App\/customers\/edit\/\d+/);
+      await expect(page).toHaveURL(appRoute(/\/customers\/edit\/\d+/));
       await page.getByRole('button', { name: 'Delete Customer' }).click();
       await page.getByRole('dialog').getByRole('button', { name: 'Yes' }).click();
       await expect(page.getByText(/was successfully deleted/), 'Existing test customer is deleted').toBeVisible();
-      await expect(page).toHaveURL(/\/App\/customers\/?$/);
+      await expect(page).toHaveURL(appRoute(/\/customers\/?$/));
       await expect(page.locator('table tbody tr td:nth-child(3)').filter({ hasText: /vhamaster/i }).first()).toBeHidden();
     }
   });
@@ -549,11 +562,11 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
   const homeUrl = page.url();
   await page.getByText('Manage Customers', { exact: true }).first().click();
   await expect(page).not.toHaveURL(homeUrl);
-  expect(page.url(), 'Manage Customers page is displayed').toContain('/App/customers');
+  expect(page.url(), 'Manage Customers page is displayed').toContain(appPath('/customers'));
 
   const customersUrl = page.url();
   await page.getByRole('button', { name: 'Add Customer' }).click();
-  await expect(page).toHaveURL(/\/App\/customers\/new/);
+  await expect(page).toHaveURL(appRoute(/\/customers\/new/));
   expect(page.url(), 'Add Customer opens a new page').not.toBe(customersUrl);
 
   await expect(page.getByRole('heading', { name: 'New Customer' }), 'New Customer heading is displayed').toBeVisible();
@@ -580,7 +593,7 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
     await expect(page.getByText(message), `Error '${message}' is displayed`).toBeVisible();
   }
   await expect(page.getByText(/Please (enter|select) a valid/), 'Only the five mandatory fields show errors').toHaveCount(errors.length);
-  expect(page.url(), 'Page stays on New Customer after invalid submit').toContain('/App/customers/new');
+  expect(page.url(), 'Page stays on New Customer after invalid submit').toContain(appPath('/customers/new'));
 
   await page.getByRole('textbox', { name: 'AD Account' }).fill('vhamaster\\VHACDWBaseCampTest3');
   await page.keyboard.press('Tab');
@@ -602,8 +615,9 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
     expect(typeOptions, `'${type}' is displayed in the Customer Type dropdown`).toContain(type);
   }
 
-  await page.getByRole('combobox', { name: 'Customer Type' }).selectOption('Healthcare Operations');
-  await expect(page.getByRole('combobox', { name: 'Customer Type' }), 'Healthcare Operations is selected').toHaveValue(/.+/);
+  const customerTypeSelect = page.getByRole('combobox', { name: 'Customer Type' });
+  await customerTypeSelect.selectOption('SDP Operations');
+  await expect(customerTypeSelect.locator('option:checked'), 'SDP Operations is selected').toHaveText('SDP Operations');
   await expect(page.getByText('Please select a valid customer type.'), 'Customer Type error is cleared after selection').toHaveCount(0);
 
   const phone = `1${Math.floor(100000000 + Math.random() * 900000000)}`;
@@ -615,19 +629,49 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
   await expect(page.getByRole('button', { name: 'Next' }), 'Next button is displayed').toBeVisible();
   await page.getByRole('button', { name: 'Next' }).click();
 
+  await test.step('CDW Data Yes suggests changing SDP Operations to Healthcare Operations', async () => {
+    await expect(page.getByText('Are you using CDW Data?'), 'Authorizations page is displayed').toBeVisible();
+    await expect(page.getByText('Is Contractor?', { exact: true }), 'Customer Details step is no longer displayed').toBeHidden();
+    await expect(page.getByRole('radio', { name: 'No' }).first(), 'CDW Data defaults to No for SDP Operations').toBeChecked();
+    await expect(page.getByRole('radio', { name: 'Yes' }).first(), 'CDW Data Yes is not selected by default for SDP Operations').not.toBeChecked();
+    await page.getByRole('radio', { name: 'Yes' }).first().check();
+
+    const suggestion = page.getByRole('dialog', { name: 'Customer Type Suggestion' });
+    await expect(suggestion, 'Customer Type Suggestion dialog is displayed').toBeVisible();
+    await expect(suggestion.getByText('Customer Type Suggestion', { exact: true }), 'Dialog title is Customer Type Suggestion').toBeVisible();
+    await expect(
+      suggestion.getByText(
+        'The Customer Type will be changed to Healthcare Operations due to the CDW Authorization Selections. Do you want to continue?',
+      ),
+      'Dialog explains the Customer Type will change to Healthcare Operations',
+    ).toBeVisible();
+    await expect(suggestion.getByRole('button', { name: 'Yes' }), 'Dialog Yes button is displayed').toBeVisible();
+    await expect(suggestion.getByRole('button', { name: 'No' }), 'Dialog No button is displayed').toBeVisible();
+
+    await suggestion.getByRole('button', { name: 'Yes' }).click();
+    await expect(suggestion, 'Customer Type Suggestion dialog is closed').toBeHidden();
+
+    await page.getByRole('button', { name: 'Previous' }).click();
+    await expect(customerTypeSelect.locator('option:checked'), 'Customer Type is changed to Healthcare Operations').toHaveText('Healthcare Operations');
+    await expect(page.getByRole('textbox', { name: 'Phone' }), 'Phone number is kept').toHaveValue(phone);
+    await expect(page.getByRole('textbox', { name: 'Comments' }), 'Comments are kept').toHaveValue('Automation Testing');
+    await page.getByRole('button', { name: 'Next' }).click();
+  });
+
   await expect(page.getByText('Customer Details', { exact: true }), 'Customer Details step is displayed').toBeVisible();
   await expect(page.getByText('Authorizations', { exact: true }).first(), 'Authorizations step is displayed').toBeVisible();
   await expect(page.getByText('Are you using CDW Data?'), 'CDW Data question is displayed').toBeVisible();
-  await expect(page.getByRole('radio', { name: 'Yes' }), 'CDW Data Yes is not selected by default').not.toBeChecked();
-  await expect(page.getByRole('radio', { name: 'No' }), 'CDW Data No is not selected by default').not.toBeChecked();
+  await expect(page.getByText('Is Contractor?', { exact: true }), 'Customer Details step is no longer displayed').toBeHidden();
+  await expect(page.getByRole('radio', { name: 'Yes' }).first(), 'CDW Data Yes stays selected after returning from Customer Details').toBeChecked();
+  await expect(page.getByRole('radio', { name: 'No' }).first(), 'CDW Data No is not selected').not.toBeChecked();
 
   await expect(page.getByText('Other Authorizations', { exact: true }), 'Other Authorizations section is displayed').toBeVisible();
   for (const header of ['Authorization', 'Expiration Date', 'ePAS Number']) {
     await expect(page.getByText(header, { exact: true }).first(), `${header} column is displayed`).toBeVisible();
   }
   await expect(page.getByText('VBA Datasets'), 'VBA Datasets authorization is listed').toBeVisible();
-  await expect(page.getByRole('link', { name: 'Details' }), 'VBA Datasets Details link is displayed').toBeVisible();
-  await expect(page.getByRole('checkbox'), 'No Other Authorization is selected by default').not.toBeChecked();
+  await expect(page.getByRole('link', { name: 'Details' }).last(), 'VBA Datasets Details link is displayed').toBeVisible();
+  await expect(page.getByRole('checkbox').last(), 'No Other Authorization is selected by default').not.toBeChecked();
   await expect(page.getByRole('button', { name: 'Previous' }), 'Previous button is displayed').toBeVisible();
   await expect(page.getByRole('button', { name: 'Submit' }), 'Submit button is displayed').toBeVisible();
 
@@ -697,6 +741,56 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
   await checkboxes.last().uncheck();
   await assertRowEnabled(cdwAuthorizations.length, 'VBA Datasets', false);
 
+  await test.step('Authorization dependencies: Staff Time and Attendance with PII and Human Resource both require Staff Real SSN Access', async () => {
+    const indexOf = (name: string) => cdwAuthorizations.indexOf(name);
+    const ssn = indexOf('Staff Real SSN Access (CDW_SSTAFF)');
+    const staffTimeSecure = indexOf('Staff Time and Attendance with PII (CDW_StaffTimeSecure)');
+    const hr = indexOf('Human Resource (CDW_HR)');
+    const basic = indexOf('Basic Read Access (CDW_FULL)');
+    const nameOf = (i: number) => (i < cdwAuthorizations.length ? cdwAuthorizations[i] : 'VBA Datasets');
+    const totalRows = cdwAuthorizations.length + 1;
+
+    // Every authorization must be exactly as expected (selected with enabled fields, or unselected with disabled fields), so side effects on other rows are caught too.
+    const assertSelection = async (selected: number[], when: string) => {
+      for (let i = 0; i < totalRows; i++) {
+        const isSelected = selected.includes(i);
+        await (isSelected
+          ? expect(checkboxes.nth(i), `${when}: ${nameOf(i)} is selected`).toBeChecked()
+          : expect(checkboxes.nth(i), `${when}: ${nameOf(i)} is not selected`).not.toBeChecked());
+        await assertRowEnabled(i, `${when}: ${nameOf(i)}`, isSelected);
+      }
+    };
+
+    await assertSelection([basic], 'Initially');
+
+    await checkboxes.nth(staffTimeSecure).check();
+    await assertSelection([basic, ssn, staffTimeSecure], `After selecting ${cdwAuthorizations[staffTimeSecure]}, ${cdwAuthorizations[ssn]} is selected automatically`);
+
+    await checkboxes.nth(staffTimeSecure).uncheck();
+    await assertSelection([basic, ssn], `After unselecting ${cdwAuthorizations[staffTimeSecure]}`);
+
+    await checkboxes.nth(ssn).uncheck();
+    await assertSelection([basic], `After unselecting ${cdwAuthorizations[ssn]}`);
+
+    await checkboxes.nth(hr).check();
+    await assertSelection([basic, ssn, hr], `After selecting ${cdwAuthorizations[hr]}, ${cdwAuthorizations[ssn]} is selected automatically`);
+
+    await test.step('CDW NDS Workload Dataset Access requires Staff Real SSN Access and Privileged Read Patient Access', async () => {
+      const spatient = indexOf('Privileged Read Patient Access (CDW_SPATIENT)');
+      const ndsWorkload = indexOf('CDW NDS Workload Dataset Access (CDW_NDSWorkload)');
+
+      await checkboxes.nth(hr).uncheck();
+      await checkboxes.nth(ssn).uncheck();
+      await assertSelection([basic], `After unselecting everything except ${cdwAuthorizations[basic]}`);
+
+      await checkboxes.nth(ndsWorkload).check();
+      await assertSelection(
+        [basic, spatient, ssn, ndsWorkload],
+        `After selecting ${cdwAuthorizations[ndsWorkload]}, ${cdwAuthorizations[ssn]} and ${cdwAuthorizations[spatient]} are selected automatically`,
+      );
+    });
+  });
+
   const totalAuthorizations = cdwAuthorizations.length + 1;
   for (let i = 0; i < totalAuthorizations; i++) {
     await checkboxes.nth(i).check();
@@ -705,7 +799,7 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
   await page.getByRole('button', { name: 'Submit' }).click();
 
   // Manage Customer page: Customer Details tab with the saved values
-  await expect(page).toHaveURL(/\/App\/customers\/edit\/\d+/);
+  await expect(page).toHaveURL(appRoute(/\/customers\/edit\/\d+/));
   await expect(page.getByRole('heading', { name: 'Manage Customer - VHACDWBaseCamp Test3' }), 'Manage Customer heading shows the new customer').toBeVisible();
   await expect(page.getByRole('button', { name: 'Back to Customer Search' }), 'Back to Customer Search is displayed').toBeVisible();
   await expect(page.getByRole('button', { name: 'Delete Customer' }), 'Delete Customer button is displayed').toBeVisible();
@@ -772,7 +866,7 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
 
   // Back to Customer Search: find the new customer by AD Account
   await page.getByRole('button', { name: 'Back to Customer Search' }).click();
-  await expect(page).toHaveURL(/\/App\/customers$/);
+  await expect(page).toHaveURL(appRoute(/\/customers$/));
   await expect(page.getByRole('heading', { name: 'Manage Customers' }), 'Manage Customers heading is displayed').toBeVisible();
 
   const adAccount = 'vhamaster\\VHACDWBaseCampTest3';
@@ -791,7 +885,11 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
   await searchByAdAccount();
 
   const resultRows = page.locator('table tbody tr');
-  await expect(resultRows, 'Search returns only the added customer').toHaveCount(1);
+  // Enter can fire before the app registers the typed value, so repeat it until the list is filtered.
+  await expect(async () => {
+    await searchBox.press('Enter');
+    await expect(resultRows).toHaveCount(1, { timeout: 5_000 });
+  }, 'Search returns only the added customer').toPass({ timeout: 45_000 });
   const customerRow = resultRows.first();
   const resultCell = (col: number) => customerRow.locator(`td:nth-child(${col})`);
   await expect(resultCell(1), 'Customer Name is displayed').toHaveText('Test3, VHACDWBaseCamp');
@@ -812,7 +910,7 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
   // Returns to Customer Search, checks the saved customer's row, then reopens the customer.
   const verifySavedInSearch = async (type: string, isContractor = false) => {
     await page.getByRole('button', { name: 'Back to Customer Search' }).click();
-    await expect(page).toHaveURL(/\/App\/customers\/?$/);
+    await expect(page).toHaveURL(appRoute(/\/customers\/?$/));
     await searchByAdAccount();
     await expect(resultRows, `Search returns the saved ${type} customer`).toHaveCount(1);
     await expect(resultCell(1), 'Customer Name is displayed').toHaveText('Test3, VHACDWBaseCamp');
@@ -827,7 +925,7 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
     }
     await expect(resultCell(6), 'Phone is displayed').toHaveText(phone);
     await customerRow.getByRole('button', { name: 'Select' }).click();
-    await expect(page).toHaveURL(/\/App\/customers\/edit\/\d+/);
+    await expect(page).toHaveURL(appRoute(/\/customers\/edit\/\d+/));
     await expect(page.getByRole('textbox', { name: 'First Name' }), 'First Name is saved').toHaveValue('VHACDWBaseCamp');
     await expect(page.getByRole('textbox', { name: 'Last Name' }), 'Last Name is saved').toHaveValue('Test3');
     await expect(page.getByRole('textbox', { name: 'Email Address' }), 'Email Address is saved').toHaveValue('VHACDWBaseCampTest3@va.gov');
@@ -841,7 +939,7 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
   };
 
   await customerRow.getByRole('button', { name: 'Select' }).click();
-  await expect(page).toHaveURL(/\/App\/customers\/edit\/\d+/);
+  await expect(page).toHaveURL(appRoute(/\/customers\/edit\/\d+/));
 
   await test.step('Clicking No on Remove CDW Clearances keeps Healthcare Operations', async () => {
     await expect(customerType.locator('option:checked'), 'Customer Type starts as Healthcare Operations').toHaveText('Healthcare Operations');
@@ -879,6 +977,49 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
     await page.getByText('Authorizations', { exact: true }).first().click();
     await expect(cdwNoRadio, 'CDW Data No is saved for SDP Operations').toBeChecked();
     await expect(cdwYesRadio, 'CDW Data Yes is not saved for SDP Operations').not.toBeChecked();
+  });
+
+  await test.step('SDP Operations: Patient identifying data Yes and No show their NDS messages, save, and are still selected when the customer is reopened', async () => {
+    const question = page.getByText('Will Patient identifying data ever be written to project containers?');
+    const identifyingYes = page.getByRole('radio', { name: 'Yes' }).nth(1);
+    const identifyingNo = page.getByRole('radio', { name: 'No' }).nth(1);
+    const yesMessage = page.getByText(
+      'NDS authorizes the individual to use CDW resources, not including any data that is prepared or staged by BISL. The individual is further authorized to use CDW resources to manage non-CDW data that may contain PHI/PII, provided the individual is otherwise authorized to use that data.',
+      { exact: true },
+    );
+    const noMessage = page.getByText(
+      'NDS authorizes the individual to use CDW resources, not including any data that is prepared or staged by BISL. The individual must not use CDW resources to manage data that contains PHI/PII, even if the individual is otherwise authorized to use that data.',
+      { exact: true },
+    );
+
+    await expect(question, 'Patient identifying data question is displayed for SDP Operations').toBeVisible();
+    await expect(identifyingYes, 'Patient identifying data Yes option is displayed').toBeVisible();
+    await expect(identifyingNo, 'Patient identifying data No option is displayed').toBeVisible();
+
+    const selectSaveAndReopen = async (choice: 'Yes' | 'No') => {
+      const selected = choice === 'Yes' ? identifyingYes : identifyingNo;
+      const other = choice === 'Yes' ? identifyingNo : identifyingYes;
+      const message = choice === 'Yes' ? yesMessage : noMessage;
+      const otherMessage = choice === 'Yes' ? noMessage : yesMessage;
+
+      await selected.check();
+      await expect(selected, `Patient identifying data ${choice} is selected`).toBeChecked();
+      await expect(other, `Patient identifying data ${choice === 'Yes' ? 'No' : 'Yes'} is not selected`).not.toBeChecked();
+      await expect(message, `NDS message for ${choice} is displayed`).toBeVisible();
+      await expect(otherMessage, `NDS message for ${choice === 'Yes' ? 'No' : 'Yes'} is not displayed`).toHaveCount(0);
+
+      await page.getByRole('button', { name: 'Save Changes' }).click();
+      await expect(page.getByText('The customer information was successfully saved.'), `SDP Operations customer is saved with Patient identifying data ${choice}`).toBeVisible();
+      await verifySavedInSearch('SDP Operations');
+      await page.getByText('Authorizations', { exact: true }).first().click();
+      await expect(cdwNoRadio, 'CDW Data No is still saved for SDP Operations').toBeChecked();
+      await expect(selected, `Patient identifying data ${choice} is saved`).toBeChecked();
+      await expect(other, `Patient identifying data ${choice === 'Yes' ? 'No' : 'Yes'} is not saved`).not.toBeChecked();
+      await expect(message, `NDS message for ${choice} is displayed after reopening the customer`).toBeVisible();
+    };
+
+    await selectSaveAndReopen('Yes');
+    await selectSaveAndReopen('No');
   });
 
   await test.step('Clicking No on Customer Type Suggestion keeps SDP Operations and CDW Data No', async () => {
@@ -986,7 +1127,7 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
 
   const openManageSoftware = async () => {
     await page.getByText('Manage Software', { exact: true }).first().click();
-    await expect(page).toHaveURL(/\/App\/software\/?$/);
+    await expect(page).toHaveURL(appRoute(/\/software\/?$/));
     await expect(page.getByRole('heading', { name: 'Manage Software' }), 'Manage Software heading is displayed').toBeVisible();
   };
 
@@ -1018,11 +1159,11 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
 
   const openCustomerSoftwareTab = async () => {
     await page.getByText('Manage Customers', { exact: true }).first().click();
-    await expect(page).toHaveURL(/\/App\/customers\/?$/);
+    await expect(page).toHaveURL(appRoute(/\/customers\/?$/));
     await searchByAdAccount();
     await expect(resultRows, 'Search returns the saved customer').toHaveCount(1);
     await resultRows.first().getByRole('button', { name: 'Select' }).click();
-    await expect(page).toHaveURL(/\/App\/customers\/edit\/\d+/);
+    await expect(page).toHaveURL(appRoute(/\/customers\/edit\/\d+/));
     await page.getByText('Software', { exact: true }).first().click();
     await expect(page.getByRole('heading', { name: 'Software Membership' }), 'Software Membership heading is displayed').toBeVisible();
   };
@@ -1054,7 +1195,7 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
     await openManageSoftware();
     await searchSoftware(name);
     await nonEmptyRows.first().getByRole('button', { name: 'Select' }).click();
-    await expect(page).toHaveURL(new RegExp(`/App/software/view/${name}`));
+    await expect(page).toHaveURL(appRoute(`/software/view/${name}`));
     await expect(page.getByRole('heading', { name: `${name} Members` }), 'Software Members heading is displayed').toBeVisible();
   };
 
@@ -1121,11 +1262,11 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
 
   await test.step('Reopen the customer before deleting', async () => {
     await page.getByText('Manage Customers', { exact: true }).first().click();
-    await expect(page).toHaveURL(/\/App\/customers\/?$/);
+    await expect(page).toHaveURL(appRoute(/\/customers\/?$/));
     await searchByAdAccount();
     await expect(resultRows, 'Search returns the saved customer').toHaveCount(1);
     await resultRows.first().getByRole('button', { name: 'Select' }).click();
-    await expect(page).toHaveURL(/\/App\/customers\/edit\/\d+/);
+    await expect(page).toHaveURL(appRoute(/\/customers\/edit\/\d+/));
   });
 
   await test.step('Change Customer Type from Internal to Research, which hides the Authorizations tab, save, and verify in Customer Search', async () => {
@@ -1147,11 +1288,11 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
   const customerIdField = () => page.getByRole('textbox', { name: 'Customer ID' });
   await test.step('Delete the customer', async () => {
     await page.getByRole('button', { name: 'Back to Customer Search' }).click();
-    await expect(page).toHaveURL(/\/App\/customers\/?$/);
+    await expect(page).toHaveURL(appRoute(/\/customers\/?$/));
     await searchByAdAccount();
     await expect(resultRows, 'Search returns the customer before deletion').toHaveCount(1);
     await resultRows.first().getByRole('button', { name: 'Select' }).click();
-    await expect(page).toHaveURL(/\/App\/customers\/edit\/\d+/);
+    await expect(page).toHaveURL(appRoute(/\/customers\/edit\/\d+/));
     await expect(customerIdField(), 'Customer ID is displayed on the customer').toHaveValue(/^\d+$/);
     customerId = await customerIdField().inputValue();
     expect(customerId, 'Customer ID is collected before deleting').toMatch(/^\d+$/);
@@ -1159,7 +1300,7 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
     await page.getByRole('button', { name: 'Delete Customer' }).click();
     await expect(dialog, 'Delete confirmation is displayed').toBeVisible();
     await confirmYes();
-    await expect(page).toHaveURL(/\/App\/customers\/?$/);
+    await expect(page).toHaveURL(appRoute(/\/customers\/?$/));
     await expect(
       page.getByText(`The customer ${adAccount} was successfully deleted.`),
       'Customer deleted success message is displayed',
@@ -1174,13 +1315,25 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
     await page.getByRole('checkbox', { name: 'Show Deleted Customers' }).check();
     await searchByAdAccount();
     await expect(selectButtons.first(), 'Deleted customers are listed when Show Deleted Customers is selected').toBeVisible();
-    await expect(resultRows.filter({ hasText: phone }), 'The deleted customer is listed').toHaveCount(1);
+    // Every run deletes a customer with this AD account, so the new one can be beyond the first results page.
+    const deletedRow = resultRows.filter({ hasText: phone });
+    const pager = page.locator('p-paginator');
+    const pageReport = pager.locator('.p-paginator-current');
+    const nextPage = pager.getByRole('button', { name: 'Next Page' });
+    while ((await deletedRow.count()) === 0 && (await nextPage.isVisible()) && (await nextPage.isEnabled())) {
+      const current = (await pageReport.innerText()).trim();
+      await nextPage.click();
+      await expect(pageReport, 'Pager moves to the next page of deleted customers').not.toHaveText(current);
+    }
+    await expect(deletedRow, 'The deleted customer is listed').toHaveCount(1);
   });
 
-  const today = new Date();
+  // BaseCamp stamps history in US Central time, so "today" must be taken there, not from the test machine's clock.
+  const centralParts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(new Date());
+  const centralPart = (type: string) => Number(centralParts.find((p) => p.type === type)?.value);
   const pad = (n: number) => String(n).padStart(2, '0');
-  const isoToday = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
-  const usToday = `${today.getMonth() + 1}/${today.getDate()}/${String(today.getFullYear()).slice(-2)}`;
+  const isoToday = `${centralPart('year')}-${pad(centralPart('month'))}-${pad(centralPart('day'))}`;
+  const usToday = `${centralPart('month')}/${centralPart('day')}/${String(centralPart('year')).slice(-2)}`;
   const historyRows = () => page.locator('table').filter({ visible: true }).first().locator('tbody tr');
 
   await test.step('Open the deleted customer, which now lists every customer type it had', async () => {
@@ -1190,7 +1343,7 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
     }
     await deletedRow.scrollIntoViewIfNeeded();
     await deletedRow.getByRole('button', { name: 'Select' }).click();
-    await expect(page).toHaveURL(new RegExp(`/App/customers/editdeleted/${customerId}$`));
+    await expect(page).toHaveURL(appRoute(`/customers/editdeleted/${customerId}$`));
   });
 
   await test.step('Deleted customer details match, with a blank Customer Type', async () => {
@@ -1242,4 +1395,11 @@ test('Manage Customers: Add Customer opens the New Customer page and Submit show
       await expect(cells.nth(6), `${name}: Removed Date is today`).toHaveText(dateTime);
     }
   });
+}
+
+test('Manage Customers: verify sorting and pagination, then add a customer, change its types, add software and delete it', async ({ page }) => {
+  test.setTimeout(15 * 60 * 1000);
+  await test.step('Sorting each column ascending and descending orders the customers correctly', () => verifySorting(page));
+  await test.step('Pagination moves forward, back, to the last page and first page', () => verifyPagination(page));
+  await test.step('Add Customer, change customer types, add software, then delete it', () => addAndDeleteCustomer(page));
 });
