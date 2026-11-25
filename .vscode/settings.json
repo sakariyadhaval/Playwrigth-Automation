@@ -1,0 +1,10 @@
+{
+  "playwright.showBrowser": false,
+  "playwright.reuseBrowser": false,
+  "playwright.showTrace": false,
+  "playwright.runGlobalSetupOnEachRun": false,
+  "playwright.env": {
+    "TEST_ENV": "dev"
+  },
+  "js/ts.tsdk.path": "node_modules\\typescript"
+}
