@@ -307,6 +307,17 @@ export const WORKGROUP_DATABASE_DIALOG = xpath(
 export const WORKGROUP_DATABASE_SAVE_BUTTON = xpath(
             "//*[@role='dialog'][.//*[normalize-space()='CreateWorkgroupDatabase']]//button[normalize-space()='Save']");
 export const MAX_DB_SIZE_INPUT = id("inputMaxDBSize");
+export const WORKGROUP_FOLDER_ACTION_SELECT = `role=combobox >> visible=true`;
+export const WORKGROUP_FOLDER_DIALOG = xpath(
+            "//*[@role='dialog'][.//*[normalize-space()='CreateWorkgroupFolder']]");
+export const WORKGROUP_FOLDER_DIALOG_TITLE = xpath(
+            "//*[@role='dialog']//*[normalize-space()='CreateWorkgroupFolder']");
+export const WORKGROUP_FOLDER_DESCRIPTION = text("Request a file system folder be created for use by all members of the workgroup");
+export const WORKGROUP_FOLDER_LOCATION_RADIO = `role=radio[name=/Outside Vinci - FileOutsideVINCI/i]`;
+export const WORKGROUP_FOLDER_SAVE_BUTTON = xpath(
+            "//*[@role='dialog'][.//*[normalize-space()='CreateWorkgroupFolder']]//button[normalize-space()='Save']");
+export const ADDED_WORKGROUP_FOLDER_ROW = xpath("//tbody/tr[td[normalize-space()='WorkgroupFolder']]");
+export const REVIEW_WORKGROUP_FOLDER_ROW = xpath("//bc-new-workgroup//tbody/tr[td[normalize-space()='WorkgroupFolder']]");
 export const ADDED_ONPREM_DATABASE_ROW = xpath(
             "//p-tabs//p-tabpanel[contains(@class,'p-tabpanel-active')]//tbody/tr[td[normalize-space()='WorkgroupDatabase']]");
 export const UTILITY_ACCOUNTS_BUTTON = button("Utility Accounts");
@@ -331,6 +342,21 @@ export const DATA_FACTORY_ROW = xpath(
 export const childResourceMenuItem = (name: string) =>
             xpath(`//*[contains(@class,'dropdown-menu')]//*[normalize-space()='${name}']`);
 export const RESOURCE_DIALOG = xpath("//div[@role='dialog']");
+export const SQL_DATABASE_NAME_INPUT = id("database_name");
+export const ASP_OS_TYPE_SELECT = id("asp_os_type");
+export const ASP_INSTANCE_SELECT = id("app_service_plan_instance");
+export const RESOURCE_INSTANCE_SELECT = id("instance");
+export const RESOURCE_DIALOG_CANCEL_BUTTON = xpath("//div[@role='dialog']//button[normalize-space()='Cancel']");
+export const CLOUD_ROW_EXPAND_BUTTON = css("button:has(i.fa-chevron-right)");
+export const CLOUD_ROW_COLLAPSE_BUTTON = css("button:has(i.fa-chevron-down)");
+export const CLOUD_ROW_PARAMETER_ITEMS = css("div.col-4");
+export const CLOUD_ROW_ADD_CHILD_BUTTON = xpath(".//button[contains(normalize-space(.),'Add')]");
+export const childMenuItemInRow = (name: string) =>
+             xpath(`.//*[contains(@class,'dropdown-menu')]//*[normalize-space()='${name}']`);
+export const DIALOG_EDITABLE_SELECTS = css("select:not([disabled])");
+export const DIALOG_EDITABLE_TEXT_INPUTS = css("input[type='text']:not([disabled]):not([readonly])");
+export const DIALOG_EDITABLE_NUMBER_INPUTS = css("input[type='number']:not([disabled]):not([readonly])");
+export const DIALOG_CHECKBOXES = css("p-checkbox");
 export const SHIR_DEFAULT_REQUIRED_SELECT = xpath("//div[@role='dialog']//select");
 
 export const UTILITY_DIALOG_SAVE_BUTTON = xpath(
@@ -428,6 +454,15 @@ export const supportingDocumentRow = (fileName: string) => xpath(`//table//tr[./
 export const VIEW_IN_FOLDER_LINK = xpath("//table[.//th[contains(normalize-space(),'File Name')]]//th[1]//a");
 export const SIGN_IN_EMAIL_INPUT = xpath("//input[@type='email' or @name='loginfmt']");
 export const SIGN_IN_NEXT_BUTTON = xpath("//input[@type='submit' and @value='Next'] | //button[normalize-space()='Next']");
+// Jira issue page: the status button opens the workflow transitions (e.g. Not Started -> Invalidate).
+export const JIRA_STATUS_BUTTON = '#opsbar-transitions_more';
+export const JIRA_PARENT_LINK = '#parent_issue_summary';
+export const JIRA_FIX_VERSION_VALUE = '#fixfor-val, #fixVersions-val';
+export const JIRA_FIX_VERSION_PENCIL = ':is(#fixfor-val, #fixVersions-val) .overlay-icon';
+// Inline-edit multi-select: typing into the textarea shows the version suggestions.
+export const JIRA_FIX_VERSION_INPUT = ':is(#fixfor-val, #fixVersions-val) form textarea';
+export const JIRA_INLINE_EDIT_SAVE = ".save-options button[type='submit']";
+export const jiraTransition = (name: string) => `text="${name}"`;
 export const sharePointDocumentRow = (fileName: string) =>
             xpath(`//*[@role='row'][contains(normalize-space(.),'${fileName}')]`);
 export const sharePointMenuItem = (label: string) => xpath(

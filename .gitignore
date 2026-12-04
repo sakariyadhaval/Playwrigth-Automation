@@ -19,4 +19,4 @@ process-request.lock
 /load-results/
 /load-tests/artillery/dist/
 
-/all-results.txt
+/run-logs/all-results.txt

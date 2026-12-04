@@ -2,6 +2,7 @@ import { test as base, expect, Browser, BrowserContext, Page, TestInfo, WorkerIn
 import * as path from 'path';
 import { attachJiraLinkTable } from './helpers';
 import { authStatePath, config, environmentName, MAXIMIZED, VIDEO_SIZE } from './config';
+import { WizardPage } from './pages/wizard-page';
 
 // The first navigation to BaseCamp intermittently fails or is interrupted by sign-in redirects; retrying succeeds.
 function retryTransientGoto(page: Page) {
@@ -95,7 +96,10 @@ const sharedContextFixture: [SharedContextFn, { scope: 'worker' }] = [
 // The cloud build needs an interactive Entra ID sign-in, so every test reuses one signed-in window instead of opening its own.
 const useSharedWindow = environmentName === 'cloud';
 
-export const test = base.extend<{ jiraLinkReport: void }, { sharedContext: BrowserContext }>({
+export const test = base.extend<{ jiraLinkReport: void; wizard: WizardPage }, { sharedContext: BrowserContext }>({
+  wizard: async ({ page }, use) => {
+    await use(new WizardPage(page));
+  },
   jiraLinkReport: [
     async ({}, use) => {
       await use();

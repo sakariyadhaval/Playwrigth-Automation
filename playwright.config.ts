@@ -2,6 +2,8 @@ import { defineConfig } from '@playwright/test';
 import { authStatePath, config, MAXIMIZED, VIDEO_SIZE } from './tests/support/config';
 
 // Replaces BaseTest + testng.xml: BASE_URL overrides base.url, HEADLESS=true runs headless, retries=1 replaces RetryOnceTransformer.
+// Workers inherit the run start time, which global teardown uses to find this run's Jira links.
+process.env.RUN_STARTED_AT ??= new Date().toISOString();
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',
@@ -21,6 +23,7 @@ export default defineConfig({
         ['./tests/support/open-report-reporter.ts'],
       ],
   globalSetup: authStatePath ? './tests/support/global-setup.ts' : undefined,
+  globalTeardown: './tests/support/global-teardown.ts',
   use: {
     storageState: authStatePath,
     baseURL: process.env.BASE_URL ?? config.baseUrl,

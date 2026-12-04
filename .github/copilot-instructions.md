@@ -12,5 +12,14 @@
 - Always produce the Extent report (`extent-report/index.html`): never pass `--reporter`, because it replaces the reporters in `playwright.config.ts`. Run with `npm test -- <spec files>` or `npm run test:all`.
 - Always run headed (never headless) in Chromium (Chrome), without being asked. Don't set `HEADLESS=true`; it is off by default in `playwright.config.ts`. Environment: set `TEST_ENV=dev|test|stage|prod` (dev unless told otherwise).
 - To run specs in parallel, use one command with `--workers=<n>` (e.g. `npm test -- <spec A> <spec B> --workers=2`) so a single Extent report covers all of them.
-- Utility specs (`internal-utility-accounts-*`) are excluded from full runs unless asked.
-- Extent report layout is set in `tests/support/reporting/template/app.js`; keep it: the No. / Test / Browser / Status / Duration ("Test Table") table directly below the pie charts, a mood face next to the Tests chart title (😊 all passed, 😐 flaky or skipped, 😢 any failed), and a ⏱️ stopwatch next to the Duration time.
+- Specs are grouped by area under `tests/` (`HCO Test Cases/`, `SDP Test Cases/`, `Internal Test Cases/`, `Utilities Test Cases/`, `Common Test Cases/`, `Manage Customers Test Cases/`); put new specs in the matching folder and import shared code from `../support/...`.
+- Utility specs (`tests/Utilities Test Cases/`) are excluded from full runs unless asked.
+- Extent report layout is set in `tests/support/reporting/template/app.js` (grid styles in `styles.css`); keep it: the No. / Test / Browser / Status / Duration ("Test Table") table directly below the pie charts, a mood face next to the Tests chart title (😊 all passed, 😐 flaky or skipped, 😢 any failed), a ⏱️ stopwatch next to the Duration time, 👍 (100%) / 👎 (below 100%) next to the Pass Rate, ✅ next to the Assertions title, 📝 next to the Log Events title, and full grid lines (`grid-lines` class) on the Test Table, Run Timeline, Failed & Flaky Tests, Browsers / Projects, Test Case Summary and Jira Links tables.
+
+# Jira ticket invalidation
+
+- After every run, `tests/support/global-teardown.ts` invalidates the Jira tickets recorded during that run (rows in `run-logs/jira-links.csv` since `RUN_STARTED_AT`) via `tests/support/jira-invalidate.ts`. It applies to all specs that create Jira tickets; any new spec must record its links through `recordJiraLink` in `tests/support/helpers.ts` so it is covered.
+- Runs only for Stage and Prod. `JIRA_INVALIDATE=true` forces it in any environment (e.g. Dev testing); `JIRA_INVALIDATE=false` disables it.
+- Sign in once (smartcard), keep the first tab open, and open every other ticket in a new tab of the same browser.
+- Child tickets: change status Not Started -> Invalid (`#opsbar-transitions_more` -> "Invalidate").
+- Parent tickets: if a ticket shows a parent in its breadcrumb (Bedrock Sandbox / parent / child, `#parent_issue_summary`), collect the parent and handle it only after all child tickets are done. For each parent: click the Fix Version/s pencil, type "CUSTENBL-CRM", press Enter to select "BS - CUSTENBL-CRM Release", save, then change status New -> Invalid.

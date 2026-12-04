@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { expect, Locator, Page, test } from '@playwright/test';
-import { appRoute, config } from './config';
+import { appRoute, config, hasCloudResourceEditButton } from './config';
 import * as E from './elements';
 
 export const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -11,9 +11,11 @@ export function info(description: string) {
   test.info().annotations.push({ type: 'info', description });
 }
 
-// Persisted across runs in workgroup-counter.txt at the project root; a lock file keeps parallel workers from reusing a number.
+// Persisted across runs in counters/workgroup-counter.txt; a lock file keeps parallel workers from reusing a number.
 export function nextWorkgroupSequence(counterFileName = 'workgroup-counter.txt', wrapAt?: number): number {
-  const counterFile = path.join(process.cwd(), counterFileName);
+  const counterDir = path.join(process.cwd(), 'counters');
+  fs.mkdirSync(counterDir, { recursive: true });
+  const counterFile = path.join(counterDir, counterFileName);
   const lockFile = `${counterFile}.lock`;
   const sleeper = new Int32Array(new SharedArrayBuffer(4));
   let lockFd: number | undefined;
@@ -152,6 +154,20 @@ export async function assertClearanceDatasetEnabledAndSelected(page: Page, optio
   await expect(page.locator(`xpath=//*[text()[contains(.,'${optionLabel}')]]`).first(), description).toBeVisible();
   await expect(page.locator(checkbox), description).toBeEnabled();
   await expect(page.locator(checkbox), description).toBeChecked();
+}
+
+/** In environments with the Cloud Resources Edit button, it stays hidden while a resource's pending status isn't None. */
+export async function assertCloudResourceEditButtonHidden(row: Locator, description: string) {
+  if (!hasCloudResourceEditButton) return;
+  await expect(row.locator(E.buttonText('Edit')), description).toHaveCount(0);
+}
+
+/** Saved cloud resources (pending status None) show an enabled Edit button next to Remove. */
+export async function assertCloudResourceEditButton(row: Locator, description: string) {
+  if (!hasCloudResourceEditButton) return;
+  const editButton = row.locator(E.buttonText('Edit'));
+  await expect(editButton, description).toHaveCount(1);
+  await expect(editButton, description).toBeEnabled();
 }
 
 export async function assertPointOfContactIndicator(row: Locator, description: string) {
@@ -395,23 +411,7 @@ export interface WorkgroupDetailsOptions {
   verifyCdwRadiosDisabled?: boolean;
 }
 
-// A null launchpadType skips the Launchpad Type check.
-export async function verifyCreatedWorkgroupDetails(
-  page: Page,
-  createdWorkgroupName: string,
-  launchpadType: string | null = 'Launchpad',
-  options: WorkgroupDetailsOptions = {},
-) {
-  const {
-    workgroupType = 'Healthcare Operations',
-    resourceNamePattern,
-    subscription = 'CNG',
-    defaultEnvironment = 'AZEVIP - Hybrid environment with Dedicated Resource Group',
-    secondaryEnvironment = 'None',
-    prodResourceTypes = ['Azure Data Lake Storage', 'Azure Databricks'],
-    onPremDatabase = false,
-    verifyCdwRadiosDisabled = false,
-  } = options;
+export async function openCreatedWorkgroup(page: Page, createdWorkgroupName: string, workgroupType: string) {
   await page.getByText('Manage Workgroups', { exact: true }).click();
   await expect(page).toHaveURL(new RegExp(config.workgroupsPath));
 
@@ -444,6 +444,26 @@ export async function verifyCreatedWorkgroupDetails(
     page.locator(E.EDIT_BASIC_INFO_HEADING).first(),
     'Selecting the workgroup opens its Basic Info page',
   ).toBeVisible();
+}
+
+// A null launchpadType skips the Launchpad Type check.
+export async function verifyCreatedWorkgroupDetails(
+  page: Page,
+  createdWorkgroupName: string,
+  launchpadType: string | null = 'Launchpad',
+  options: WorkgroupDetailsOptions = {},
+) {
+  const {
+    workgroupType = 'Healthcare Operations',
+    resourceNamePattern,
+    subscription = 'CNG',
+    defaultEnvironment = 'AZEVIP - Hybrid environment with Dedicated Resource Group',
+    secondaryEnvironment = 'None',
+    prodResourceTypes = ['Azure Data Lake Storage', 'Azure Databricks'],
+    onPremDatabase = false,
+    verifyCdwRadiosDisabled = false,
+  } = options;
+  await openCreatedWorkgroup(page, createdWorkgroupName, workgroupType);
 
   await assertBasicInfoFieldValue(page, 'workgroupType', workgroupType);
   if (launchpadType !== null) await assertBasicInfoFieldValue(page, 'launchpadType', launchpadType);
@@ -513,6 +533,7 @@ export async function verifyCreatedWorkgroupDetails(
 
   for (const resourceType of prodResourceTypes) {
     const resourceRow = cloudTables.nth(0).locator('tbody tr').filter({ hasText: resourceType }).first();
+    await assertCloudResourceEditButton(resourceRow, `${resourceType} has an enabled Edit button`);
     const removeButton = resourceRow.locator(E.buttonText('Remove'));
     await expect(removeButton, `${resourceType} has an enabled Remove button`).toBeVisible();
     await expect(removeButton, `${resourceType} has an enabled Remove button`).toBeEnabled();
@@ -541,7 +562,8 @@ export async function verifyCreatedWorkgroupDetails(
 const jiraLinksByTask = new Map<string, Set<string>>();
 
 function appendJiraCsv(taskType: string, href: string) {
-  const file = path.resolve('jira-links.csv');
+  fs.mkdirSync(path.resolve('run-logs'), { recursive: true });
+  const file = path.resolve('run-logs', 'jira-links.csv');
   if (!fs.existsSync(file)) fs.writeFileSync(file, 'Timestamp,Test,Task,JiraLink\n');
   const testTitle = test.info().title.replace(/"/g, '""');
   fs.appendFileSync(file, `${new Date().toISOString()},"${testTitle}",${taskType},${href}\n`);
@@ -896,6 +918,20 @@ export async function readTaskRowValues(page: Page): Promise<TaskRowValues[]> {
           assignedAt: cell(7),
           closedAt: cell(8),
         };
+      }),
+    );
+}
+
+export async function readTaskDates(page: Page): Promise<Pick<TaskRowValues, 'status' | 'assignedAt' | 'closedAt'>[]> {
+  return page
+    .locator(E.ASSOCIATED_TASKS_TABLE)
+    .first()
+    .locator('tbody tr')
+    .evaluateAll((rows) =>
+      rows.map((row) => {
+        const cell = (n: number) =>
+          ((row.querySelector(`td:nth-child(${n})`) as HTMLElement | null)?.innerText ?? '').trim();
+        return { status: cell(3), assignedAt: cell(7), closedAt: cell(8) };
       }),
     );
 }

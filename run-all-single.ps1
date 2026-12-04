@@ -2,7 +2,7 @@
 param([ValidateSet('dev', 'test', 'stage', 'prod')][string]$Environment = 'dev', [string]$BaseUrl)
 $env:TEST_ENV = $Environment
 if ($BaseUrl) { $env:BASE_URL = $BaseUrl }
-$files = Get-ChildItem tests -Filter *.spec.ts |
-  Where-Object { $_.Name -ne 'internal-utility-accounts-full-e2e.spec.ts' } |
-  ForEach-Object { "tests/$($_.Name)" }
+$files = Get-ChildItem tests -Recurse -Filter *.spec.ts |
+  Where-Object { $_.Directory.Name -ne 'Utilities Test Cases' } |
+  ForEach-Object { $_.FullName.Substring((Get-Location).Path.Length + 1).Replace('\', '/') }
 npx playwright test @files

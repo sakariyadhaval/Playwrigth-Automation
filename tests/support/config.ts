@@ -17,6 +17,9 @@ if (!(requested in environments)) {
 }
 export const environmentName = requested as EnvironmentName;
 
+// Cloud Resources rows show an Edit button before Remove/Cancel; so far deployed to Dev only.
+export const hasCloudResourceEditButton = environmentName === 'dev';
+
 // Recorded video size; the browser window itself stays maximized.
 export const VIDEO_SIZE = { width: 1600, height: 900 };
 // Browser windows open maximized unless MAXIMIZED=false.

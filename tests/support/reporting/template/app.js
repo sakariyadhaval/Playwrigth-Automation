@@ -109,6 +109,7 @@
     const mood = c.failed ? { face: '\u{1F622}', title: 'Some tests failed' }
       : c.flaky || c.skipped || !c.total ? { face: '\u{1F610}', title: c.flaky ? 'Some tests were flaky' : 'Some tests were skipped' }
       : { face: '\u{1F60A}', title: 'All tests passed' };
+    const passRate = pct(c.passed + c.flaky, c.total - c.skipped);
     const jiraByTest = data.tests
       .map((t) => ({ t, rows: [...new Map(t.attempts.flatMap((a) => a.attachments.flatMap((x) => x.jiraLinks || [])).map((r) => [r.task + r.href, r])).values()] }))
       .filter((x) => x.rows.length);
@@ -120,7 +121,7 @@
         <div class="card kpi fail"><div class="value">${c.failed}</div><div class="label">Failed</div></div>
         <div class="card kpi flaky"><div class="value">${c.flaky}</div><div class="label">Flaky (passed on retry)</div></div>
         <div class="card kpi skip"><div class="value">${c.skipped}</div><div class="label">Skipped</div></div>
-        <div class="card kpi rate"><div class="value">${pct(c.passed + c.flaky, c.total - c.skipped)}%</div><div class="label">Pass Rate</div></div>
+        <div class="card kpi rate"><div class="value">${passRate}% <span style="font-size:22px">${passRate === 100 ? '\u{1F44D}' : '\u{1F44E}'}</span></div><div class="label">Pass Rate</div></div>
         <div class="card kpi time"><div class="value">${fmtDur(data.duration)} <span style="font-size:22px">&#9201;&#65039;</span></div><div class="label">Duration</div></div>
       </div>
       <div class="grid cols-4">
@@ -130,22 +131,22 @@
           { label: 'fail', value: sum('stepsFailed'), color: COLORS.failed },
           { label: 'skip', value: sum('stepsSkipped'), color: COLORS.skipped },
         ], 'steps')}</div>
-        <div class="card"><h2>Assertions</h2>${donut([
+        <div class="card"><h2>Assertions<span title="Assertions" style="font-size:26px;vertical-align:middle;margin-left:2px">&#9989;</span></h2>${donut([
           { label: 'pass', value: sum('assertionsPassed'), color: COLORS.passed },
           { label: 'fail', value: sum('assertionsFailed'), color: COLORS.failed },
         ], 'assertions')}</div>
-        <div class="card"><h2>Log Events</h2>${donut([
+        <div class="card"><h2>Log Events<span title="Log Events" style="font-size:26px;vertical-align:middle;margin-left:2px">&#128221;</span></h2>${donut([
           { label: 'info', value: logCount('info'), color: '#2563eb' },
           { label: 'pass', value: logCount('pass'), color: COLORS.passed },
           { label: 'warning', value: logCount('warning'), color: COLORS.flaky },
           { label: 'fail / error', value: logCount('fail') + logCount('error'), color: COLORS.failed },
         ], 'events')}</div>
       </div>
-      <div class="card" style="margin-bottom:16px">      <h2>Test Table</h2><table><tr><th style="width:48px">No.</th><th>Test</th><th>Browser</th><th>Status</th><th class="num">Duration</th></tr>
+      <div class="card" style="margin-bottom:16px">      <h2>Test Table</h2><table class="grid-lines"><tr><th style="width:48px">No.</th><th>Test</th><th>Browser</th><th>Status</th><th class="num">Duration</th></tr>
         ${slowest.map((t, i) => `<tr class="clickable" data-test="${t.id}"><td>${i + 1}</td><td>${esc(t.title)}</td><td>${esc(t.project)}</td><td>${badge(t.status)}</td><td class="num">${fmtDur(t.duration)}</td></tr>`).join('')}</table></div>
       <div class="grid cols-2">
         <div class="card trend"><h2>Execution Trend (last ${data.history.length} runs)</h2>${trend(data.history)}</div>
-        <div class="card"><h2>Run Timeline</h2><table>
+        <div class="card"><h2>Run Timeline</h2><table class="grid-lines">
           <tr><th>Started</th><td>${fmtDate(data.start)}</td></tr>
           <tr><th>Ended</th><td>${fmtDate(end)}</td></tr>
           <tr><th>Duration</th><td>${fmtDur(data.duration)}</td></tr>
@@ -155,12 +156,12 @@
       </div>
       <div class="grid cols-2">
         <div class="card"><h2>Browsers / Projects</h2>${summaryTable(byProject, 'devices')}</div>
-        <div class="card"><h2>Failed &amp; Flaky Tests</h2>${failures.length ? `<table><tr><th>Test</th><th>Error</th><th>Status</th></tr>${failures.map((t) => {
+        <div class="card"><h2>Failed &amp; Flaky Tests</h2>${failures.length ? `<table class="grid-lines"><tr><th>Test</th><th>Error</th><th>Status</th></tr>${failures.map((t) => {
           const e = firstError(t);
           return `<tr class="clickable" data-test="${t.id}"><td>${esc(t.title)}<div class="muted">${esc(t.project)}</div></td><td class="muted">${esc(e ? e.message.split('\n')[0].slice(0, 140) : '')}</td><td>${badge(t.status)}</td></tr>`;
         }).join('')}</table>` : '<div class="empty">No failures &#127881;</div>'}</div>
       </div>
-      <div class="card" style="margin-bottom:16px"><h2>Test Case Summary</h2><table><tr><th>Test Case</th><th>Description</th><th>Browser</th><th class="num">Steps</th><th class="num">Assertions</th><th>Execution Message</th><th>Trace</th><th>Status</th></tr>
+      <div class="card" style="margin-bottom:16px"><h2>Test Case Summary</h2><table class="grid-lines"><tr><th>Test Case</th><th>Description</th><th>Browser</th><th class="num">Steps</th><th class="num">Assertions</th><th>Execution Message</th><th>Trace</th><th>Status</th></tr>
         ${data.tests.map((t) => `<tr class="clickable" data-test="${t.id}"><td><b>${tcName(t)}</b></td><td class="muted">${esc(t.description || '-')}</td><td>${esc(t.project)}</td>
           <td class="num">${statsCell(t.stats, 'steps')}</td><td class="num">${statsCell(t.stats, 'assertions')}</td><td class="exec-msg-cell">${esc(t.executionMessage)}</td><td>${traceLink(t)}</td><td>${badge(t.status)}</td></tr>`).join('')}</table></div>
       <div class="card"><h2>Jira Links</h2>${jiraByTest.length ? jiraByTest.map(({ t, rows }) => `<h3>${esc(tcName(t))}</h3>${jiraTable(rows)}`).join('') : '<div class="empty">No Jira links were captured</div>'}</div>`;
@@ -190,7 +191,7 @@
 
   function summaryTable(groups, view) {
     if (!groups.length) return '<div class="empty">No data</div>';
-    return `<table><tr><th>Name</th><th class="num">Total</th><th class="num">Passed</th><th class="num">Failed</th><th class="num">Flaky</th><th class="num">Skipped</th><th class="num">Pass %</th><th></th></tr>
+    return `<table class="grid-lines"><tr><th>Name</th><th class="num">Total</th><th class="num">Passed</th><th class="num">Failed</th><th class="num">Flaky</th><th class="num">Skipped</th><th class="num">Pass %</th><th></th></tr>
       ${groups.map(([name, tests]) => {
         const c = counts(tests);
         return `<tr class="clickable" data-group="${esc(view)}:${esc(name)}"><td><b>${esc(name)}</b></td><td class="num">${c.total}</td><td class="num">${c.passed}</td><td class="num">${c.failed}</td><td class="num">${c.flaky}</td><td class="num">${c.skipped}</td><td class="num">${pct(c.passed + c.flaky, c.total - c.skipped)}%</td><td>${stackBar(c)}</td></tr>`;
@@ -358,7 +359,7 @@
   }
 
   function jiraTable(rows) {
-    return `<table><tr><th>Task</th><th>Jira Link</th></tr>${rows.map((r) => `<tr><td>${esc(r.task)}</td><td><a href="${esc(r.href)}" target="_blank" rel="noopener">${esc(r.href)}</a></td></tr>`).join('')}</table>`;
+    return `<table class="grid-lines"><tr><th>Task</th><th>Jira Link</th></tr>${rows.map((r) => `<tr><td>${esc(r.task)}</td><td><a href="${esc(r.href)}" target="_blank" rel="noopener">${esc(r.href)}</a></td></tr>`).join('')}</table>`;
   }
 
   function t_attemptMsg(a) {
