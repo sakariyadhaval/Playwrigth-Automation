@@ -50,26 +50,6 @@
       <text x="70" y="86" text-anchor="middle" font-size="11" fill="var(--muted)">${esc(label)}</text></svg>
       <ul class="legend">${segments.map((s) => `<li><span class="dot" style="background:${s.color}"></span>${esc(s.label)} <b>${s.value}</b> <span class="muted">${pct(s.value, total)}%</span></li>`).join('')}</ul></div>`;
   }
-  function trend(history) {
-    if (history.length < 2) return '<div class="empty">Trend appears after two or more runs.</div>';
-    const W = 560, H = 180, pad = 28, n = history.length;
-    const max = Math.max(...history.map((h) => h.total), 1);
-    const bw = Math.min(36, (W - pad * 2) / n - 6);
-    const bars = history.map((h, i) => {
-      const x = pad + i * ((W - pad * 2) / n) + 3;
-      let y = H - pad;
-      return ['passed', 'flaky', 'skipped', 'failed'].map((s) => {
-        const hgt = (h[s] / max) * (H - pad * 2);
-        y -= hgt;
-        return hgt ? `<rect x="${x}" y="${y}" width="${bw}" height="${hgt}" fill="${COLORS[s]}"><title>${fmtDate(h.start)}\n${s}: ${h[s]}</title></rect>` : '';
-      }).join('') + `<text x="${x + bw / 2}" y="${H - pad + 14}" text-anchor="middle">#${i + 1}</text>`;
-    }).join('');
-    const pts = history.map((h, i) => `${pad + i * ((W - pad * 2) / n) + 3 + bw / 2},${H - pad - (pct(h.passed + h.flaky, h.total) / 100) * (H - pad * 2)}`).join(' ');
-    return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}">
-      <line x1="${pad}" y1="${H - pad}" x2="${W - pad}" y2="${H - pad}" stroke="var(--border)"/>
-      ${bars}<polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2"><title>Pass rate %</title></polyline>
-      <text x="${pad}" y="12">Bars: tests per run · Line: pass rate</text></svg>`;
-  }
   function flattenSteps(steps, out = []) {
     steps.forEach((s) => { out.push(s); flattenSteps(s.steps, out); });
     return out;
@@ -145,7 +125,7 @@
       <div class="card" style="margin-bottom:16px">      <h2>Test Table</h2><table class="grid-lines"><tr><th style="width:48px">No.</th><th>Test</th><th>Browser</th><th>Status</th><th class="num">Duration</th></tr>
         ${slowest.map((t, i) => `<tr class="clickable" data-test="${t.id}"><td>${i + 1}</td><td>${esc(t.title)}</td><td>${esc(t.project)}</td><td>${badge(t.status)}</td><td class="num">${fmtDur(t.duration)}</td></tr>`).join('')}</table></div>
       <div class="grid cols-2">
-        <div class="card trend"><h2>Execution Trend (last ${data.history.length} runs)</h2>${trend(data.history)}</div>
+        <div class="card"><h2>Environment / System Info</h2><table class="grid-lines env-compact">${Object.entries(data.environment).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${linkify(v)}</td></tr>`).join('')}</table></div>
         <div class="card"><h2>Run Timeline</h2><table class="grid-lines">
           <tr><th>Started</th><td>${fmtDate(data.start)}</td></tr>
           <tr><th>Ended</th><td>${fmtDate(end)}</td></tr>

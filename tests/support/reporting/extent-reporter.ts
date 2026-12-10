@@ -421,12 +421,19 @@ export default class ExtentReporter implements Reporter {
 
   private environment(): Record<string, string> {
     const projectUse = (this.config.projects[0]?.use ?? {}) as Record<string, unknown>;
+    const testEnv = (process.env.TEST_ENV ?? 'dev').toLowerCase();
+    let version = '';
+    try {
+      const versionFile = path.resolve('run-logs', 'app-version.txt');
+      const startedAt = Date.parse(process.env.RUN_STARTED_AT ?? '') || 0;
+      if (fs.statSync(versionFile).mtimeMs >= startedAt) version = fs.readFileSync(versionFile, 'utf8').trim();
+    } catch {
+      // The version is written by the first test that reaches a BaseCamp page.
+    }
     const env: Record<string, string> = {
-      'Operating System': `${os.type()} ${os.release()} (${os.arch()})`,
-      'Host Name': os.hostname(),
+      'Environment': testEnv.charAt(0).toUpperCase() + testEnv.slice(1),
+      'Version': version || 'Unknown',
       'User': os.userInfo().username,
-      'Node.js': process.version,
-      'Playwright': this.config.version,
       'Browsers / Projects': this.config.projects.map((p) => p.name).join(', '),
       'Base URL': String(projectUse.baseURL ?? ''),
       'Headless': String(projectUse.headless ?? ''),

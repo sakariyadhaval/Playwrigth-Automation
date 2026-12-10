@@ -1,0 +1,11 @@
+{
+  "dev": [
+    "Azure API For FHIR",
+    "Azure Data Factory",
+    "Azure Databricks",
+    "Azure Logic App",
+    "Azure Machine Learning",
+    "Azure Synapse Workspace",
+    "Azure Windows Function App"
+  ]
+}

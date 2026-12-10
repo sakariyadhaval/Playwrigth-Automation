@@ -290,6 +290,7 @@ export const environmentOption = (prefix: string) =>
             xpath(`//li[@role='option' and starts-with(normalize-space(.), '${prefix}')]`);
 export const subscriptionOption = (name: string) => xpath(`//li[@role='option' and normalize-space(.)='${name}']`);
 export const resourceTypeOption = (name: string) => xpath(`//li[@role='option' and normalize-space(.)='${name}']`);
+export const ALL_RESOURCE_TYPE_OPTIONS = xpath("//li[@role='option']");
 export const CONSULTATION_NO_BUTTON = xpath(
             "//*[@role='dialog'][contains(normalize-space(.), 'New Workgroup Consultation')]"
             + "//button[normalize-space()='No']");
@@ -337,6 +338,14 @@ export const AZURE_RESOURCE_FORM = xpath("//bc-manage-azure-resource");
 export const DATA_LAKE_STORAGE_SELECT = xpath("//bc-manage-azure-resource/form/div/div[1]/div[2]/select");
 export const DATA_FACTORY_INSTANCE_SELECT = id("datafactory_instance");
 export const DIALOG_SAVE_BUTTON = inDialog("Save", '');
+export const DEDICATED_DATA_LAKE_LABEL = xpath(
+  "//bc-manage-azure-resource//label[contains(normalize-space(),'Create a dedicated AzureDataLakeStorage')]");
+export const DEDICATED_CHECKBOX_LABEL = xpath(
+  "//bc-manage-azure-resource//label[starts-with(normalize-space(),'Create a dedicated')]");
+export const AZURE_RESOURCE_DATA_LAKE_SELECT = xpath(
+  "//bc-manage-azure-resource//label[contains(normalize-space(),'AzureDataLakeStorage') and not(contains(normalize-space(),'dedicated'))]/following::select[1]");
+export const AZURE_RESOURCE_INSTANCE_SELECT = xpath(
+  "//bc-manage-azure-resource//label[contains(normalize-space(),'Instance')]/following::select[1]");
 export const DATA_FACTORY_ROW = xpath(
             "(//p-tabs//p-tabpanel[contains(@class,'p-tabpanel-active')]//table)[1]//tbody/tr[td[normalize-space()='Azure Data Factory']]");
 export const childResourceMenuItem = (name: string) =>

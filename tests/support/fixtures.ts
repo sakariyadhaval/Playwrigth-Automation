@@ -1,4 +1,5 @@
 import { test as base, expect, Browser, BrowserContext, Page, TestInfo, WorkerInfo } from '@playwright/test';
+import * as fs from 'fs';
 import * as path from 'path';
 import { attachJiraLinkTable } from './helpers';
 import { authStatePath, config, environmentName, MAXIMIZED, VIDEO_SIZE } from './config';
@@ -96,6 +97,30 @@ const sharedContextFixture: [SharedContextFn, { scope: 'worker' }] = [
 // The cloud build needs an interactive Entra ID sign-in, so every test reuses one signed-in window instead of opening its own.
 const useSharedWindow = environmentName === 'cloud';
 
+// The header's info icon shows the BaseCamp version (e.g. "v6.12"); the Extent report's Environment card reads it from run-logs/app-version.txt.
+async function recordAppVersion(page: Page) {
+  const file = path.resolve('run-logs', 'app-version.txt');
+  const startedAt = Date.parse(process.env.RUN_STARTED_AT ?? '') || 0;
+  try {
+    if (fs.statSync(file).mtimeMs >= startedAt) return;
+  } catch {
+    // Not recorded yet in this run.
+  }
+  try {
+    if (!new URL(page.url()).origin.includes('basecamp')) return;
+    // The nav menu holding the version, located by the XPath supplied for the app header.
+    const menu = page.locator('xpath=//*[@id="main_nav"]/ul/li[2]/ul');
+    const raw = (await menu.textContent({ timeout: 5_000 })) ?? '';
+    const text = raw.match(/v\d+(\.\d+)+/)?.[0] ?? '';
+    if (text) {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+    }
+  } catch {
+    // The version is informational only; never fail a test over it.
+  }
+}
+
 export const test = base.extend<{ jiraLinkReport: void; wizard: WizardPage }, { sharedContext: BrowserContext }>({
   wizard: async ({ page }, use) => {
     await use(new WizardPage(page));
@@ -112,11 +137,13 @@ export const test = base.extend<{ jiraLinkReport: void; wizard: WizardPage }, { 
     if (!useSharedWindow) {
       retryTransientGoto(page);
       await use(page);
+      await recordAppVersion(page);
       return;
     }
     const tab = await sharedContext.newPage();
     retryTransientGoto(tab);
     await use(tab);
+    await recordAppVersion(tab);
     await attachFailureEvidence(tab, testInfo);
   },
   context: async ({ context, sharedContext }, use) => {

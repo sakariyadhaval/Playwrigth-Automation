@@ -1,6 +1,6 @@
-import { Page } from '@playwright/test';
+import { Locator, Page } from '@playwright/test';
 import { test, expect } from '../support/fixtures';
-import { appRoute, config } from '../support/config';
+import { appRoute, config, hasCloudResourceEditButton } from '../support/config';
 import * as E from '../support/elements';
 import { autocompleteOf, checkboxWrapper, columnCell, populatedRows } from '../support/locators';
 import { findAccountOptionIndex } from '../support/flows/account-search.flow';
@@ -64,6 +64,22 @@ const DATA_FACTORY_NAME = 'vac20cngadf201cTBD';
 const DATA_LAKE_NAME = 'vac20cngasa201cTBD';
 const LINKED_SERVICE_NAME = 'ls_vha_203';
 const SHIR_NAME = 'AITC-SHIR';
+// Dev deployment: pending Prod resources show Edit, except the auto-added defaults below.
+const PENDING_PROD_WITHOUT_EDIT = {
+  types: ['Azure Data Lake Storage', 'Azure Databricks'],
+  names: ['Built-in Default', 'DfltSparkPool Default'],
+};
+async function assertPendingProdEditButton(row: Locator, resourceType: string, resourceName: string) {
+  const editButton = row.locator(E.buttonText('Edit'));
+  if (!hasCloudResourceEditButton) return assertCloudResourceEditButtonHidden(row, `Edit button is hidden for pending Prod resource: ${resourceName}`);
+  if (PENDING_PROD_WITHOUT_EDIT.types.includes(resourceType) || PENDING_PROD_WITHOUT_EDIT.names.includes(resourceName)) {
+    await expect(editButton, `Edit button is hidden for the default pending Prod resource: ${resourceName}`).toHaveCount(0);
+    return;
+  }
+  const description = `Edit button is available and enabled for pending Prod resource: ${resourceName} (${resourceType})`;
+  await expect(editButton, description).toHaveCount(1);
+  await expect(editButton, description).toBeEnabled();
+}
 // Removal tasks that complete automatically when the delete request is processed.
 const AUTO_COMPLETE_REMOVAL_TASKS = ['RemoveWorkgroupClearance', 'RemoveWorkgroupMember', 'RemovePersonaMembership'];
 const CHILD_TASK = /(LinkedService|SHIR|SQLDatabase|DedicatedSQLPool|ServerlessSQLPool|SparkPool)/;
@@ -657,7 +673,8 @@ test(
         await addAllExtraProdResources(page);
         for (const prodRow of await prodRows.all()) {
           const resourceName = ((await prodRow.locator('td').nth(1).textContent()) ?? '').trim();
-          await assertCloudResourceEditButtonHidden(prodRow, `Edit button is hidden for pending Prod resource: ${resourceName}`);
+          const rType = ((await prodRow.locator('td').nth(2).textContent()) ?? '').trim();
+          await assertPendingProdEditButton(prodRow, rType, resourceName);
         }
       });
 

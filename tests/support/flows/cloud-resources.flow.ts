@@ -80,7 +80,7 @@ async function selectFirstOption(select: Locator) {
   }).toPass({ timeout: 20_000, intervals: [500, 1_000] });
 }
 
-async function fillResourceDialog(dialog: Locator) {
+export async function fillResourceDialog(dialog: Locator) {
   // The form can re-render while its dependency options load, so settle the selects and then re-verify them.
   for (const select of await dialog.locator(E.DIALOG_EDITABLE_SELECTS).all()) await selectFirstOption(select);
   for (const select of await dialog.locator(E.DIALOG_EDITABLE_SELECTS).all()) await selectFirstOption(select);
@@ -122,7 +122,7 @@ const configureLinuxPlan: DialogStep = async (dialog) => {
   await dialog.locator(E.ASP_OS_TYPE_SELECT).selectOption({ label: 'Linux' });
 };
 
-async function addResource(page: Page, type: string, configure?: DialogStep) {
+export async function addResource(page: Page, type: string, configure?: DialogStep) {
   const rows = prodRowsOfType(page, type);
   const before = await rows.count();
   await autocompleteOf(page.locator(E.ADD_CLOUD_RESOURCE_INPUTS).first()).locator('button').first().click();
@@ -188,7 +188,7 @@ export async function addAllExtraProdResources(page: Page) {
 type Parameters = Record<string, string>;
 
 // Expands the row's Parameters section (if collapsed) and returns its label/value pairs.
-async function expandAndReadParameters(row: Locator, description: string): Promise<Parameters> {
+export async function expandAndReadParameters(row: Locator, description: string): Promise<Parameters> {
   const expandButton = row.locator(E.CLOUD_ROW_EXPAND_BUTTON);
   const collapseButton = row.locator(E.CLOUD_ROW_COLLAPSE_BUTTON);
   // Resources without parameters (e.g. Azure Cognitive Services) have no chevron.
@@ -233,7 +233,13 @@ async function modifyDialogFields(dialog: Locator): Promise<AppliedChange[]> {
   }
   for (const input of await dialog.locator(E.DIALOG_EDITABLE_TEXT_INPUTS).all()) {
     const inputId = (await input.getAttribute('id')) ?? '';
-    const value = /email/i.test(inputId) ? 'edited.automation@va.gov' : `${await input.inputValue()}1`;
+    const current = await input.inputValue();
+    // Boolean text fields (e.g. Logic App "standard") are rejected by the provisioner task unless they stay true/false.
+    const value = /email/i.test(inputId)
+      ? 'edited.automation@va.gov'
+      : /^(true|false)$/i.test(current)
+        ? String(current.toLowerCase() !== 'true')
+        : `${current}1`;
     await input.fill(value);
     changes.push({ label: await labelOf(input), value });
   }

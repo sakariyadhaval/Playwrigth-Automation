@@ -23,7 +23,8 @@ async function setFixVersion(page: Page, ticket: string) {
   const value = page.locator(E.JIRA_FIX_VERSION_VALUE).first();
   if ((await value.innerText()).includes('CUSTENBL-CRM Release')) return;
   await value.hover();
-  await page.locator(E.JIRA_FIX_VERSION_PENCIL).first().click();
+  // The "Click to edit" value can intercept the pencil click, so fall back to clicking the value itself.
+  await page.locator(E.JIRA_FIX_VERSION_PENCIL).first().click({ timeout: 5_000 }).catch(() => value.click());
   const input = page.locator(E.JIRA_FIX_VERSION_INPUT).first();
   await input.click();
   await input.pressSequentially('CUSTENBL-CRM');
