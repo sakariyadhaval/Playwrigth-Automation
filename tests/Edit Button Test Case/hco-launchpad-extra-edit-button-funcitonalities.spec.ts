@@ -46,6 +46,12 @@ import {
   editAndVerifyAllProdResources,
   EXTRA_PROD_RESOURCES,
 } from '../support/flows/cloud-resources.flow';
+import {
+  addAllAzureAiResources,
+  AddedAiResource,
+  assertAiResourceEditButtons,
+  AZURE_AI_PARENT_TYPES,
+} from '../support/flows/ai-resources.flow';
 
 const EXPECTED_COMPLETE_TASK_TYPES = ['CreateWorkgroup', 'AddWorkgroupMember', 'AddPersonaMembership', 'AddWorkgroupClearance'];
 const PARENT_PROD_RESOURCE_TYPES = [
@@ -53,11 +59,14 @@ const PARENT_PROD_RESOURCE_TYPES = [
   'Azure Databricks',
   'Azure Data Factory',
   ...EXTRA_PROD_RESOURCES.map((r) => r.type),
+  // Azure AI Search and Vision are already among the extra resources.
+  ...AZURE_AI_PARENT_TYPES.filter((t) => !EXTRA_PROD_RESOURCES.some((r) => r.type === t)),
 ];
 const ALL_PROD_RESOURCE_TYPES = [
   ...PARENT_PROD_RESOURCE_TYPES,
   'Azure Linked Service',
   'Azure SHIR Service',
+  'Azure AI Foundry Project',
   ...ALL_EXTRA_RESOURCE_TYPES.filter((t) => !PARENT_PROD_RESOURCE_TYPES.includes(t)),
 ];
 const DATA_FACTORY_NAME = 'vac20cngadf201cTBD';
@@ -256,6 +265,7 @@ test(
     let deleteProcessedAt = 0;
     let provisionerRemovalTasks: string[] = [];
     let provisionerTaskTypes: string[] = [];
+    let aiResources: AddedAiResource[] = [];
 
     await test.step('Home page', async () => {
       await page.goto(process.env.BASE_URL ?? config.baseUrl);
@@ -330,7 +340,9 @@ test(
 
       const vaSponsorInput = page.locator(E.VA_SPONSOR_INPUT);
       await expect(vaSponsorInput).toBeVisible();
-      await vaSponsorInput.pressSequentially('a');
+      // VA Sponsor is an editable select whose filter overlay steals focus from typed keys, so set the text and close the overlay.
+      await vaSponsorInput.fill('a');
+      await page.keyboard.press('Escape');
       await expect(vaSponsorInput, "VA Sponsor field contains 'a'").toHaveValue('a');
 
       const workgroupName = page.locator(E.WORKGROUP_NAME_INPUT);
@@ -424,7 +436,7 @@ test(
       await expect(accountInput).toBeVisible();
       const accountDescription = 'Account field and its search placeholder are displayed';
       await expect(memberDialog.getByText('Account', { exact: true }), accountDescription).toBeVisible();
-      await expect(accountInput, accountDescription).toHaveAttribute('placeholder', 'Start typing...Lastname, Firstname');
+      await expect(accountInput, accountDescription).toHaveAttribute('placeholder', /^Start typing\.\.\.Lastname, Firstname/);
 
       const pocCheckbox = page.locator(E.MEMBER_POC_CHECKBOX);
       const pocDescription = 'Is Point of Contact checkbox and description are displayed and unchecked by default';
@@ -465,7 +477,9 @@ test(
       await expect(saveButton, 'Save button is displayed').toBeVisible();
       await expect(saveButton, 'Save button is displayed').toBeEnabled();
 
-      await accountInput.pressSequentially('Sakariya');
+      await accountInput.click();
+      await accountInput.pressSequentially('Sakar', { delay: 100 });
+      await expect(accountInput, 'Account field contains the typed search text').toHaveValue('Sakar');
       const accountOptions = page.locator(E.MEMBER_ACCOUNT_OPTIONS);
       const expectedAccount = 'Sakariya, Dhavalkumar - VA\\OITTAMSAKARD, Dhavalkumar.Sakariya@va.gov';
       const accountIndex = await findAccountOptionIndex(accountOptions, expectedAccount);
@@ -671,6 +685,7 @@ test(
 
       await test.step('Add every other Prod cloud resource type with its child resources', async () => {
         await addAllExtraProdResources(page);
+        aiResources = await addAllAzureAiResources(page);
         for (const prodRow of await prodRows.all()) {
           const resourceName = ((await prodRow.locator('td').nth(1).textContent()) ?? '').trim();
           const rType = ((await prodRow.locator('td').nth(2).textContent()) ?? '').trim();
@@ -934,6 +949,8 @@ test(
     });
 
     await test.step('Expand, Edit and verify every Prod cloud resource and child resource', async () => {
+      // The edit loop skips rows without an Edit button, so require one on every AI resource first.
+      await assertAiResourceEditButtons(page, aiResources, 'Saved');
       await editAndVerifyAllProdResources(page);
     });
 

@@ -12,5 +12,5 @@ export async function waitForJiraGeneration(page: Page, workgroupName: string, r
     await expect(findWorkgroupTaskRows(page, workgroupName, 'AddPersonaGroup', 'JiraPending').first()).toBeVisible({
       timeout: 2_000,
     });
-  }).toPass({ timeout: 120_000, intervals: [15_000] });
+  }).toPass({ timeout: 10 * 60 * 1000, intervals: [15_000] });
 }

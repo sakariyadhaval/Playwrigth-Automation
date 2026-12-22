@@ -15,12 +15,7 @@ export interface DeleteFlowHooks {
   afterProcessed?: () => Promise<void>;
 }
 
-export async function deleteWorkgroupAndProcessRequest(
-  page: Page,
-  workgroupName: string,
-  profile: DeleteTaskProfile,
-  hooks: DeleteFlowHooks = {},
-): Promise<number> {
+export async function openDeleteRequestTasks(page: Page, workgroupName: string) {
   await page.locator(E.DELETE_WORKGROUP_BUTTON).first().click();
   const deleteDialog = page.locator(E.DELETE_WORKGROUP_DIALOG).first();
   const dialogDescription = "Delete Workgroup dialog is displayed with the 'Are you sure you want to proceed?' prompt";
@@ -53,6 +48,15 @@ export async function deleteWorkgroupAndProcessRequest(
   const associatedTasksTab = page.locator(E.ASSOCIATED_TASKS_TAB).first();
   await associatedTasksTab.click();
   await expect(associatedTasksTab).toHaveAttribute('aria-selected', 'true');
+}
+
+export async function deleteWorkgroupAndProcessRequest(
+  page: Page,
+  workgroupName: string,
+  profile: DeleteTaskProfile,
+  hooks: DeleteFlowHooks = {},
+): Promise<number> {
+  await openDeleteRequestTasks(page, workgroupName);
 
   const expectedTaskTypes = profile.submittedTaskTypes;
   await expect

@@ -21,8 +21,12 @@ function retryTransientGoto(page: Page) {
         if (attempt >= 3 || !transient) throw error;
         // An interrupting navigation is usually the sign-in redirect landing on the requested page: let it settle first.
         if (message.includes('is interrupted by another navigation')) {
-          await page.waitForLoadState('load', { timeout: 20_000 }).catch(() => undefined);
-          if (!page.url().startsWith('chrome-error') && page.url().startsWith(new URL(url, page.url()).origin)) return null;
+          const origin = new URL(url, page.url()).origin;
+          const landed = await page
+            .waitForURL((u) => u.origin === origin, { waitUntil: 'load', timeout: 30_000 })
+            .then(() => true)
+            .catch(() => false);
+          if (landed) return null;
         }
       }
     }
@@ -73,6 +77,9 @@ type SharedContextFn = (args: { browser: Browser }, use: (context: BrowserContex
 // All tests in the worker share one browser window and context; each test gets its own tab.
 // Playwright's recordVideo captures at the requested size (page.screencast is capped at 800px and looks blurry),
 // and a video is finished when its page closes, so a per-test tab gives one sharp video per test.
+// The cloud build needs an interactive Entra ID sign-in, so every test reuses one signed-in window instead of opening its own.
+const useSharedWindow = environmentName === 'cloud';
+
 const sharedContextFixture: [SharedContextFn, { scope: 'worker' }] = [
   async ({ browser }, use, workerInfo) => {
     const context = await browser.newContext({
@@ -93,9 +100,6 @@ const sharedContextFixture: [SharedContextFn, { scope: 'worker' }] = [
   },
   { scope: 'worker' as const },
 ];
-
-// The cloud build needs an interactive Entra ID sign-in, so every test reuses one signed-in window instead of opening its own.
-const useSharedWindow = environmentName === 'cloud';
 
 // The header's info icon shows the BaseCamp version (e.g. "v6.12"); the Extent report's Environment card reads it from run-logs/app-version.txt.
 async function recordAppVersion(page: Page) {
@@ -133,27 +137,28 @@ export const test = base.extend<{ jiraLinkReport: void; wizard: WizardPage }, { 
     { auto: true },
   ],
   sharedContext: sharedContextFixture,
-  page: async ({ page, sharedContext }, use, testInfo) => {
-    if (!useSharedWindow) {
-      retryTransientGoto(page);
-      await use(page);
-      await recordAppVersion(page);
-      return;
-    }
-    const tab = await sharedContext.newPage();
-    retryTransientGoto(tab);
-    await use(tab);
-    await recordAppVersion(tab);
-    await attachFailureEvidence(tab, testInfo);
-  },
-  context: async ({ context, sharedContext }, use) => {
-    if (useSharedWindow) {
-      await use(sharedContext);
-      return;
-    }
-    await patchBaseCampContext(context);
-    await use(context);
-  },
+  // Outside the cloud the fixtures must not even request sharedContext: an idle shared window records video all run and takes minutes to save on close.
+  page: useSharedWindow
+    ? async ({ sharedContext }, use, testInfo) => {
+        const tab = await sharedContext.newPage();
+        retryTransientGoto(tab);
+        await use(tab);
+        await recordAppVersion(tab);
+        await attachFailureEvidence(tab, testInfo);
+      }
+    : async ({ page }, use) => {
+        retryTransientGoto(page);
+        await use(page);
+        await recordAppVersion(page);
+      },
+  context: useSharedWindow
+    ? async ({ sharedContext }, use) => {
+        await use(sharedContext);
+      }
+    : async ({ context }, use) => {
+        await patchBaseCampContext(context);
+        await use(context);
+      },
 });
 
 // Always uses the shared window, whatever the environment.

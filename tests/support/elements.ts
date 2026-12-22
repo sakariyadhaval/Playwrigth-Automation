@@ -199,6 +199,11 @@ export const ASSOCIATED_TASKS_TAB =
             linkButtonOrTab("Associated Tasks", false);
 export const ASSOCIATED_TASKS_TABLE =
             xpath("//table[.//th[normalize-space()='Task Type'] and .//th[normalize-space()='Task Status']]");
+// These match only while the button is usable; PrimeNG can mark a disabled button by class alone.
+export const PAGINATOR_NEXT_BUTTON =
+            css("p-paginator button[aria-label='Next Page']:not(.p-disabled):not([disabled]):visible");
+export const PAGINATOR_FIRST_BUTTON =
+            css("p-paginator button[aria-label='First Page']:not(.p-disabled):not([disabled]):visible");
 export const PROCESS_REQUEST_BUTTON =
             button("Process");
 export const REQUEST_PROCESSED_SUCCESS_TOAST =
@@ -249,6 +254,10 @@ export const DELETE_WORKGROUP_YES_BUTTON =
                     + "//button[normalize-space()='Yes']");
 export const EDIT_BASIC_INFO_FIELDS =
             css("input[readonly][id]");
+
+export const WORKGROUP_ORIGINATOR_LABEL =
+            xpath("//bc-workgroup-basic-info//label[normalize-space()='Workgroup Originator']");
+export const WORKGROUP_ORIGINATOR_NAME = xpath("//*[@id='originatorName']");
 
 export const fieldLabel = (label: string) => `label >> ${exactText(label)}`;
 
@@ -366,6 +375,8 @@ export const DIALOG_EDITABLE_SELECTS = css("select:not([disabled])");
 export const DIALOG_EDITABLE_TEXT_INPUTS = css("input[type='text']:not([disabled]):not([readonly])");
 export const DIALOG_EDITABLE_NUMBER_INPUTS = css("input[type='number']:not([disabled]):not([readonly])");
 export const DIALOG_CHECKBOXES = css("p-checkbox");
+export const DIALOG_REQUIRED_MESSAGES = text("This field is required.");
+export const CHILD_MENU_ITEMS_IN_ROW = css("[class*='dropdown-menu'] > *");
 export const SHIR_DEFAULT_REQUIRED_SELECT = xpath("//div[@role='dialog']//select");
 
 export const UTILITY_DIALOG_SAVE_BUTTON = xpath(

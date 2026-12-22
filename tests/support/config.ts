@@ -3,7 +3,7 @@ export const environments = {
   dev: 'https://dev.basecamp.cdw.va.gov/App/home',
   test: 'https://test.basecamp.cdw.va.gov/App/home',
   stage: 'https://stage.basecamp.cdw.va.gov/App/home',
-  prod: 'https://basecamp.cdw.va.gov/App/workgroup',
+  prod: 'https://basecamp.cdw.va.gov/App/home',
   // Azure-hosted build: served from the site root (no /App prefix) behind Microsoft Entra ID sign-in.
   cloud: 'https://sdp-core-basecamp-wwa-basecamp-801p23251.azurewebsites.us/home',
 } as const;
@@ -20,8 +20,12 @@ export const environmentName = requested as EnvironmentName;
 // Cloud Resources rows show an Edit button before Remove/Cancel; so far deployed to Dev only.
 export const hasCloudResourceEditButton = environmentName === 'dev';
 
-// Recorded video size; the browser window itself stays maximized.
-export const VIDEO_SIZE = { width: 1600, height: 900 };
+// Recorded video size; matches the viewport of a maximized Chrome window on a 1920x1080 screen
+// (1920x911), so the recording has no black bars. Override with VIDEO_WIDTH / VIDEO_HEIGHT on other screens.
+export const VIDEO_SIZE = {
+  width: Number(process.env.VIDEO_WIDTH) || 1920,
+  height: Number(process.env.VIDEO_HEIGHT) || 911,
+};
 // Browser windows open maximized unless MAXIMIZED=false.
 export const MAXIMIZED = process.env.MAXIMIZED !== 'false';
 
@@ -54,8 +58,7 @@ export const authStatePath =
 export const config = {
   baseUrl: effectiveBaseUrl,
   expectedTitle: 'BaseCamp',
-  // Prod opens directly on the workgroup page instead of home.
-  expectedPath: appPath(environmentName === 'prod' ? '/workgroup' : '/home'),
+  expectedPath: appPath('/home'),
   workgroupsPath: appPath('/workgroup'),
   newWorkgroupPath: appPath('/workgroup/new'),
 };

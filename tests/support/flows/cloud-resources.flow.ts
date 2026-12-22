@@ -80,10 +80,7 @@ async function selectFirstOption(select: Locator) {
   }).toPass({ timeout: 20_000, intervals: [500, 1_000] });
 }
 
-export async function fillResourceDialog(dialog: Locator) {
-  // The form can re-render while its dependency options load, so settle the selects and then re-verify them.
-  for (const select of await dialog.locator(E.DIALOG_EDITABLE_SELECTS).all()) await selectFirstOption(select);
-  for (const select of await dialog.locator(E.DIALOG_EDITABLE_SELECTS).all()) await selectFirstOption(select);
+async function fillEmptyTextInputs(dialog: Locator) {
   for (const input of await dialog.locator(E.DIALOG_EDITABLE_TEXT_INPUTS).all()) {
     if ((await input.inputValue()) !== '') continue;
     const inputId = (await input.getAttribute('id')) ?? '';
@@ -91,12 +88,20 @@ export async function fillResourceDialog(dialog: Locator) {
   }
 }
 
+export async function fillResourceDialog(dialog: Locator) {
+  // The form can re-render while its dependency options load, so settle the selects and then re-verify them.
+  for (const select of await dialog.locator(E.DIALOG_EDITABLE_SELECTS).all()) await selectFirstOption(select);
+  for (const select of await dialog.locator(E.DIALOG_EDITABLE_SELECTS).all()) await selectFirstOption(select);
+  await fillEmptyTextInputs(dialog);
+}
+
 type DialogStep = (dialog: Locator) => Promise<void>;
 
-async function saveDialog(page: Page, dialog: Locator, description: string, beforeSave?: DialogStep) {
-  // A late re-render can blank a dependency select, so re-validate it before every Save attempt.
+export async function saveDialog(page: Page, dialog: Locator, description: string, beforeSave?: DialogStep) {
+  // A late re-render can blank a dependency select or a required text field, so re-validate them before every Save attempt.
   await expect(async () => {
     for (const select of await dialog.locator(E.DIALOG_EDITABLE_SELECTS).all()) await selectFirstOption(select);
+    await fillEmptyTextInputs(dialog);
     await beforeSave?.(dialog);
     await page.locator(E.DIALOG_SAVE_BUTTON).first().click();
     await expect(dialog).toBeHidden({ timeout: 5_000 });

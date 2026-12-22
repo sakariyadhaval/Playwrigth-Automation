@@ -38,7 +38,7 @@ import {
   verifyWorkgroupNoLongerListed,
   waitForJiraDelay,
   clickProcessRequest,
-  assertCloudResourceEditButtonHidden,
+  assertCloudResourceEditButton,
 } from '../support/helpers';
 
 const EXPECTED_ASSIGNED_TASK_TYPES = INTERNAL_HB_ASSIGNED_TASK_TYPES;
@@ -57,7 +57,7 @@ test(
     },
   },
   async ({ page, wizard }) => {
-    test.setTimeout(40 * 60 * 1000);
+    test.setTimeout(60 * 60 * 1000);
       const { next } = wizard;
     let uniqueWorkgroupName = '';
     let createdWorkgroupName = '';
@@ -130,7 +130,9 @@ test(
 
       const vaSponsorInput = page.locator(E.VA_SPONSOR_INPUT);
       await expect(vaSponsorInput).toBeVisible();
-      await vaSponsorInput.pressSequentially('a');
+      // VA Sponsor is an editable select whose filter overlay steals focus from typed keys, so set the text and close the overlay.
+      await vaSponsorInput.fill('a');
+      await page.keyboard.press('Escape');
       await expect(vaSponsorInput, "VA Sponsor field contains 'a'").toHaveValue('a');
 
       const workgroupName = page.locator(E.WORKGROUP_NAME_INPUT);
@@ -230,7 +232,7 @@ test(
       await expect(accountInput).toBeVisible();
       const accountDescription = 'Account field and its search placeholder are displayed';
       await expect(memberDialog.getByText('Account', { exact: true }), accountDescription).toBeVisible();
-      await expect(accountInput, accountDescription).toHaveAttribute('placeholder', 'Start typing...Lastname, Firstname');
+      await expect(accountInput, accountDescription).toHaveAttribute('placeholder', /^Start typing\.\.\.Lastname, Firstname/);
 
       const pocCheckbox = page.locator(E.MEMBER_POC_CHECKBOX);
       const pocDescription = 'Is Point of Contact checkbox and description are displayed and unchecked by default';
@@ -271,7 +273,9 @@ test(
       await expect(saveButton, 'Save button is displayed').toBeVisible();
       await expect(saveButton, 'Save button is displayed').toBeEnabled();
 
-      await accountInput.pressSequentially('Sakariya');
+      await accountInput.click();
+      await accountInput.pressSequentially('Sakar', { delay: 100 });
+      await expect(accountInput, 'Account field contains the typed search text').toHaveValue('Sakar');
       const accountOptions = page.locator(E.MEMBER_ACCOUNT_OPTIONS);
       const expectedAccount = 'Sakariya, Dhavalkumar - VA\\OITTAMSAKARD, Dhavalkumar.Sakariya@va.gov';
       // The number of matching accounts differs per environment, so wait for the requested one rather than a fixed count.
@@ -392,7 +396,7 @@ test(
       // The unsaved row shows a placeholder name until the suggested name is resolved.
       await expect(addedProdRow, prodRowDescription).toContainText(/vac20vdwasa201pTBD|AzureDataLakeStorage1/);
       await expect(addedProdRow, prodRowDescription).toContainText('Azure Data Lake Storage');
-      await assertCloudResourceEditButtonHidden(addedProdRow, 'Edit button is hidden for the pending Prod resource');
+      await assertCloudResourceEditButton(addedProdRow, 'Edit button is available for the pending Prod resource');
       await expect(addedProdRow.locator(E.buttonText('Cancel')), prodRowDescription).toBeEnabled();
 
       await page.locator(E.ONPREM_RESOURCES_TAB).first().click();

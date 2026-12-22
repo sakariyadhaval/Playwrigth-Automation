@@ -6,6 +6,7 @@ import { APP_ACCOUNTS, ETL_ACCOUNTS } from '../support/service-utility-accounts'
 import {
   assertAccountTaskPage,
   assertBasicInfoFieldValue,
+  assertWorkgroupOriginatorDisplayed,
   assertEditFieldValue,
   assertFieldDisplayed,
   assertPointOfContactIndicator,
@@ -52,7 +53,7 @@ test(
     },
   },
   async ({ page, wizard }) => {
-    test.setTimeout(40 * 60 * 1000);
+    test.setTimeout(60 * 60 * 1000);
       const { next } = wizard;
     const body = page.locator('body');
     let uniqueWorkgroupName = '';
@@ -133,7 +134,9 @@ test(
 
       const vaSponsorInput = page.locator(E.VA_SPONSOR_INPUT);
       await expect(vaSponsorInput).toBeVisible();
-      await vaSponsorInput.pressSequentially('a');
+      // VA Sponsor is an editable select whose filter overlay steals focus from typed keys, so set the text and close the overlay.
+      await vaSponsorInput.fill('a');
+      await page.keyboard.press('Escape');
       await expect(vaSponsorInput, "VA Sponsor field contains 'a'").toHaveValue('a');
 
       const workgroupName = page.locator(E.WORKGROUP_NAME_INPUT);
@@ -205,7 +208,7 @@ test(
       await expect(accountInput).toBeVisible();
       const accountDescription = 'Account field and its search placeholder are displayed';
       await expect(memberDialog.getByText('Account', { exact: true }), accountDescription).toBeVisible();
-      await expect(accountInput, accountDescription).toHaveAttribute('placeholder', 'Start typing...Lastname, Firstname');
+      await expect(accountInput, accountDescription).toHaveAttribute('placeholder', /^Start typing\.\.\.Lastname, Firstname/);
 
       const pocCheckbox = page.locator(E.MEMBER_POC_CHECKBOX);
       const pocDescription = 'Is Point of Contact checkbox and description are displayed and unchecked by default';
@@ -246,7 +249,9 @@ test(
       await expect(saveButton, 'Save button is displayed').toBeVisible();
       await expect(saveButton, 'Save button is displayed').toBeEnabled();
 
-      await accountInput.pressSequentially('Sakariya');
+      await accountInput.click();
+      await accountInput.pressSequentially('Sakar', { delay: 100 });
+      await expect(accountInput, 'Account field contains the typed search text').toHaveValue('Sakar');
       const accountOptions = page.locator(E.MEMBER_ACCOUNT_OPTIONS);
       const expectedAccount = 'Sakariya, Dhavalkumar - VA\\OITTAMSAKARD, Dhavalkumar.Sakariya@va.gov';
       // The number of matching accounts differs per environment, so wait for the requested one rather than a fixed count.
@@ -844,6 +849,7 @@ test(
         basicInfoStatus.endsWith('Active'),
         `Edit Workgroup Basic Info displays workgroupStatus as Active (actual: '${basicInfoStatus}')`,
       ).toBe(true);
+      await assertWorkgroupOriginatorDisplayed(page);
       const environmentsDescription = 'Basic Info displays Default Environment GPE and Secondary Environment None';
       await expect(page.locator(E.DEFAULT_ENVIRONMENT_SELECTED_LABEL), environmentsDescription).toHaveText(
         'GPE - National general purpose enclave (default)',

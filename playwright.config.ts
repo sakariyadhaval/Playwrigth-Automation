@@ -29,12 +29,17 @@ export default defineConfig({
     baseURL: process.env.BASE_URL ?? config.baseUrl,
     headless: process.env.HEADLESS === 'true',
     // Viewport equals the video size so recordings have no letterbox bars.
-    // Maximized by default (MAXIMIZED=false uses the fixed video-size viewport) and the page fills the window.
+    // Maximized by default with the video sized to match the window (MAXIMIZED=false uses a fixed video-size viewport).
     viewport: MAXIMIZED ? null : VIDEO_SIZE,
     testIdAttribute: 'data-testid',
     actionTimeout: 30_000,
     navigationTimeout: 60_000,
-    launchOptions: { args: MAXIMIZED ? ['--start-maximized'] : [] },
+    // The window is sized to the viewport plus browser chrome so no white area appears around the page.
+    // SLOW_MO=<ms> delays each browser action, e.g. for demo videos.
+    launchOptions: {
+      args: MAXIMIZED ? ['--start-maximized'] : [`--window-size=${VIDEO_SIZE.width + 16},${VIDEO_SIZE.height + 90}`, '--window-position=0,0'],
+      slowMo: Number(process.env.SLOW_MO) || 0,
+    },
     trace: 'retain-on-failure',
     video: { mode: 'on', size: VIDEO_SIZE },
     screenshot: 'only-on-failure',

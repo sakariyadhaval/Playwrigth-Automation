@@ -321,7 +321,7 @@
       ${t_attemptMsg(a)}
       ${videos.map((x) => `<div class="video-box"><b>&#9654; Execution Video</b>
         <video controls preload="metadata" src="${esc(x.path)}"></video>
-        <div class="muted">Speed: ${[1, 1.5, 2, 4].map((r) => `<button class="btn btn-sm" type="button" data-rate="${r}">${r}x</button>`).join(' ')} · <a href="${esc(x.path)}" download>Download video</a></div></div>`).join('')}
+        <div class="muted">Speed: ${[0.25, 0.5, 0.75, 1, 1.5, 2, 4].map((r) => `<button class="btn btn-sm" type="button" data-rate="${r}">${r}x${r < 1 ? ' slow' : ''}</button>`).join(' ')} · <a href="${esc(x.path)}" download>Download video</a></div></div>`).join('')}
       ${traces.map((x) => `<div class="trace-box"><b>&#9654; Playwright Trace</b> <a class="btn" href="${esc(x.path)}" download>Download trace.zip</a>
         <span class="muted">Open with <code>npx playwright show-trace ${esc(x.path)}</code> from this report folder or drop the file on trace.playwright.dev</span></div>`).join('')}
       ${a.errors.map((e) => renderError(e)).join('')}

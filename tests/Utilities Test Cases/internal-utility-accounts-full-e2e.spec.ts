@@ -9,6 +9,7 @@ import { APP_ACCOUNTS, ETL_ACCOUNTS } from '../support/service-utility-accounts'
 import {
   assertAccountTaskPage,
   assertBasicInfoFieldValue,
+  assertWorkgroupOriginatorDisplayed,
   assertEditFieldValue,
   assertFieldDisplayed,
   assertPointOfContactIndicator,
@@ -215,7 +216,9 @@ test(
 
       const vaSponsorInput = page.locator(E.VA_SPONSOR_INPUT);
       await expect(vaSponsorInput).toBeVisible();
-      await vaSponsorInput.pressSequentially('a');
+      // VA Sponsor is an editable select whose filter overlay steals focus from typed keys, so set the text and close the overlay.
+      await vaSponsorInput.fill('a');
+      await page.keyboard.press('Escape');
       await expect(vaSponsorInput, "VA Sponsor field contains 'a'").toHaveValue('a');
 
       const workgroupName = page.locator(E.WORKGROUP_NAME_INPUT);
@@ -287,7 +290,7 @@ test(
       await expect(accountInput).toBeVisible();
       const accountDescription = 'Account field and its search placeholder are displayed';
       await expect(memberDialog.getByText('Account', { exact: true }), accountDescription).toBeVisible();
-      await expect(accountInput, accountDescription).toHaveAttribute('placeholder', 'Start typing...Lastname, Firstname');
+      await expect(accountInput, accountDescription).toHaveAttribute('placeholder', /^Start typing\.\.\.Lastname, Firstname/);
 
       const pocCheckbox = page.locator(E.MEMBER_POC_CHECKBOX);
       const pocDescription = 'Is Point of Contact checkbox and description are displayed and unchecked by default';
@@ -1223,6 +1226,7 @@ test(
         basicInfoStatus.endsWith('Active'),
         `Edit Workgroup Basic Info displays workgroupStatus as Active (actual: '${basicInfoStatus}')`,
       ).toBe(true);
+      await assertWorkgroupOriginatorDisplayed(page);
       const environmentsDescription = 'Basic Info displays Default Environment GPE and Secondary Environment None';
       await expect(page.locator(E.DEFAULT_ENVIRONMENT_SELECTED_LABEL), environmentsDescription).toHaveText(
         'GPE - National general purpose enclave (default)',

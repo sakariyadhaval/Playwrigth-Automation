@@ -177,7 +177,7 @@ export async function assertPointOfContactIndicator(row: Locator, description: s
   ).not.toHaveCount(0);
 }
 
-export async function assertReviewFieldValue(page: Page, fieldId: string, expectedValue: string) {
+export async function assertReviewFieldValue(page: Page, fieldId: string, expectedValue: string | RegExp) {
   const field = page.locator(`bc-new-workgroup input[readonly][id='${fieldId}']`).filter({ visible: true }).first();
   const description = `Review Changes displays ${fieldId} as '${expectedValue}'`;
   await expect(field, description).toBeVisible();
@@ -207,7 +207,7 @@ export async function readFieldValue(element: Locator): Promise<string> {
   });
 }
 
-async function pollFieldValue(field: Locator, expectedValue: string, timeout: number) {
+async function pollFieldValue(field: Locator, expectedValue: string | RegExp, timeout: number) {
   let last = '';
   let matched = false;
   try {
@@ -219,7 +219,7 @@ async function pollFieldValue(field: Locator, expectedValue: string, timeout: nu
         },
         { timeout },
       )
-      .toBe(expectedValue);
+      .toEqual(typeof expectedValue === 'string' ? expectedValue : expect.stringMatching(expectedValue));
     matched = true;
   } catch {
     matched = false;
@@ -227,7 +227,7 @@ async function pollFieldValue(field: Locator, expectedValue: string, timeout: nu
   return { matched, last };
 }
 
-export async function assertBasicInfoFieldValue(page: Page, fieldId: string, expectedValue: string) {
+export async function assertBasicInfoFieldValue(page: Page, fieldId: string, expectedValue: string | RegExp) {
   const field = page.locator(`[id='${fieldId}']`);
   await expect(field.first()).toBeVisible();
   // Field values may populate asynchronously after the element becomes visible.
@@ -236,6 +236,12 @@ export async function assertBasicInfoFieldValue(page: Page, fieldId: string, exp
     matched,
     `Edit Workgroup Basic Info displays ${fieldId} as '${expectedValue}' (actual: '${last}')`,
   ).toBe(true);
+}
+
+export async function assertWorkgroupOriginatorDisplayed(page: Page, creatorName = 'Sakariya, Dhavalkumar') {
+  const description = `Basic Info displays the Workgroup Originator as the workgroup creator '${creatorName}'`;
+  await expect(page.locator(E.WORKGROUP_ORIGINATOR_LABEL).first(), description).toBeVisible();
+  await expect(page.locator(E.WORKGROUP_ORIGINATOR_NAME), description).toHaveValue(creatorName);
 }
 
 // AD Group is a warning only so a mismatch does not block the remaining validations.
@@ -403,7 +409,7 @@ export async function completeProvisionerTask(
 export interface WorkgroupDetailsOptions {
   workgroupType?: string;
   resourceNamePattern?: RegExp;
-  subscription?: string;
+  subscription?: string | RegExp;
   defaultEnvironment?: string;
   secondaryEnvironment?: string;
   prodResourceTypes?: string[];
@@ -483,6 +489,7 @@ export async function verifyCreatedWorkgroupDetails(
   await assertDropdownEditable(page, E.DEFAULT_ENVIRONMENT_DROPDOWN, 'Default Environment');
   await assertDropdownEditable(page, E.SECONDARY_ENVIRONMENT_DROPDOWN, 'Secondary Environment');
   await assertBasicInfoFieldValue(page, 'workgroupStatus', 'Active');
+  await assertWorkgroupOriginatorDisplayed(page);
 
   if (verifyCdwRadiosDisabled) {
     await page.locator(E.EDIT_CLEARANCES_LINK).first().click();
@@ -615,7 +622,8 @@ export function attachJiraLinkTable() {
   jiraLinksByTask.clear();
 }
 
-export async function waitForJiraDelay(requestProcessedAt: number, delayMs = 5 * 60 * 1000) {
+// Jira links are generated about 10 minutes after a request is processed, in every environment.
+export async function waitForJiraDelay(requestProcessedAt: number, delayMs = 10 * 60 * 1000) {
   const remaining = requestProcessedAt + delayMs - Date.now();
   if (remaining > 0) await delay(remaining);
 }
@@ -635,6 +643,29 @@ export interface TaskList {
   statuses: string[];
 }
 
+// Requests with many resources are paginated, so read the Associated Tasks table page by page.
+async function readAllTaskPages<T>(page: Page, readPage: (rows: Locator) => Promise<T[]>): Promise<T[]> {
+  const rows = page.locator(E.ASSOCIATED_TASKS_TABLE).first().locator('tbody tr');
+  const firstId = rows.first().locator('td').first();
+  const next = page.locator(E.PAGINATOR_NEXT_BUTTON).first();
+  const first = page.locator(E.PAGINATOR_FIRST_BUTTON).first();
+  const goToFirstPage = async () => {
+    if ((await first.count()) === 0) return;
+    await first.click();
+    await expect(first).toHaveCount(0);
+  };
+  await goToFirstPage();
+  const items = await readPage(rows);
+  while ((await next.count()) > 0) {
+    const previousId = (await firstId.textContent()) ?? '';
+    await next.click();
+    await expect(firstId).not.toHaveText(previousId);
+    items.push(...(await readPage(rows)));
+  }
+  await goToFirstPage();
+  return items;
+}
+
 export async function readTaskTypesAndStatuses(page: Page): Promise<TaskList> {
   const rows = page.locator(E.ASSOCIATED_TASKS_TABLE).first().locator('tbody tr');
   await expect(rows.first()).toBeVisible();
@@ -646,9 +677,12 @@ export async function readTaskTypesAndStatuses(page: Page): Promise<TaskList> {
     previous = current;
     await delay(1_000);
   }
-  const types = (await rows.locator('td:nth-child(2)').allTextContents()).map((t) => t.trim());
-  const statuses = (await rows.locator('td:nth-child(3)').allTextContents()).map((t) => t.trim());
-  return { types, statuses };
+  const tasks = await readAllTaskPages(page, (pageRows) =>
+    pageRows.evaluateAll((trs) =>
+      trs.map((tr) => [2, 3].map((n) => (tr.querySelector(`td:nth-child(${n})`)?.textContent ?? '').trim())),
+    ),
+  );
+  return { types: tasks.map((t) => t[0]), statuses: tasks.map((t) => t[1]) };
 }
 
 export function tasksWithStatus(tasks: TaskList, status: string): string[] {
@@ -740,7 +774,7 @@ export async function completeRemovalTask(
       await page.reload();
       await expect(heading).toBeVisible();
       throw new Error('Jira link not generated yet');
-    }).toPass({ timeout: 7 * 60 * 1000, intervals: [30_000] });
+    }).toPass({ timeout: 10 * 60 * 1000, intervals: [30_000] });
     expect(jiraHref != null, `${taskType} displays a generated Jira link (${jiraHref})`).toBe(true);
     await recordJiraLink(page, taskType, jiraHref);
   } else if ((await jiraLink.count()) > 0) {
@@ -769,12 +803,15 @@ export async function completeRemovalTask(
   const dialogXpath = E.completionDialog(taskType).replace(/^xpath=/, '');
   const notifyCheckbox = page.locator(`xpath=(${dialogXpath}//p-checkbox)[1]`);
   await expect(notifyCheckbox).toBeVisible();
-  if (await isPrimeCheckboxChecked(notifyCheckbox)) {
-    await notifyCheckbox.locator('input.p-checkbox-input').click();
-  }
   let notifyUnchecked: boolean;
   try {
-    await expect.poll(() => isPrimeCheckboxChecked(notifyCheckbox)).toBe(false);
+    // A click made while the dialog is still rendering can be lost, so re-click until the box reads unchecked.
+    await expect(async () => {
+      if (await isPrimeCheckboxChecked(notifyCheckbox)) {
+        await notifyCheckbox.locator('input.p-checkbox-input').click();
+      }
+      expect(await isPrimeCheckboxChecked(notifyCheckbox)).toBe(false);
+    }).toPass({ timeout: 15_000, intervals: [1_000] });
     notifyUnchecked = true;
   } catch {
     notifyUnchecked = false;
@@ -858,7 +895,7 @@ export async function completeDeleteRequestTasks(
           await expect(
             findWorkgroupTaskRows(page, workgroupName, 'RemovePersonaGroup', 'JiraPending').first(),
           ).toBeVisible({ timeout: 2_000 });
-        }).toPass({ timeout: 120_000, intervals: [15_000] });
+        }).toPass({ timeout: 5 * 60 * 1000, intervals: [15_000] });
         jiraPending = true;
       } catch {
         jiraPending = false;
@@ -923,17 +960,15 @@ export async function readTaskRowValues(page: Page): Promise<TaskRowValues[]> {
 }
 
 export async function readTaskDates(page: Page): Promise<Pick<TaskRowValues, 'status' | 'assignedAt' | 'closedAt'>[]> {
-  return page
-    .locator(E.ASSOCIATED_TASKS_TABLE)
-    .first()
-    .locator('tbody tr')
-    .evaluateAll((rows) =>
+  return readAllTaskPages(page, (pageRows) =>
+    pageRows.evaluateAll((rows) =>
       rows.map((row) => {
         const cell = (n: number) =>
           ((row.querySelector(`td:nth-child(${n})`) as HTMLElement | null)?.innerText ?? '').trim();
         return { status: cell(3), assignedAt: cell(7), closedAt: cell(8) };
       }),
-    );
+    ),
+  );
 }
 
 export const toValueMap = (rows: TaskRowValues[], stripParamWhitespace: boolean) =>
@@ -973,7 +1008,7 @@ export async function waitForInternalHbJiraGeneration(page: Page, workgroupName:
     await expect(findWorkgroupTaskRows(page, workgroupName, 'AddPersonaGroup', 'JiraPending').first()).toBeVisible({
       timeout: 2_000,
     });
-  }).toPass({ timeout: 120_000, intervals: [15_000] });
+  }).toPass({ timeout: 5 * 60 * 1000, intervals: [15_000] });
 }
 
 export async function readDialogUtilityAccount(page: Page): Promise<string> {
