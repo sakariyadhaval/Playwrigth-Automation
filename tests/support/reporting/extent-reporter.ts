@@ -286,6 +286,8 @@ export default class ExtentReporter implements Reporter {
       category: step.category,
       status: skip ? 'skipped' : error ? 'failed' : 'passed',
       message: skip?.description,
+      subtitle: step.category === 'pw:api' ? (step as TestStep & { subtitle?: string }).subtitle : undefined,
+      params: step.category === 'pw:api' ? stringParams((step as TestStep & { params?: Record<string, unknown> }).params) : undefined,
       start: step.startTime.getTime(),
       duration: step.duration,
       error,
@@ -523,6 +525,15 @@ function emptyStats(): StepStats {
 }
 
 /** Counts test.step and expect entries; handled (caught/retried) failures are not counted. */
+function stringParams(params?: Record<string, unknown>): Record<string, string> | undefined {
+  if (!params) return undefined;
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(params)) {
+    if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') out[k] = String(v).slice(0, 200);
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 function collectStats(steps: StepEntry[], stats = emptyStats()): StepStats {
   for (const s of steps) {
     if (s.category === 'test.step') {

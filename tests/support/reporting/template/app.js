@@ -295,6 +295,7 @@
       const video = b.closest('.video-box').querySelector('video');
       video.playbackRate = Number(b.dataset.rate);
     }));
+    panel.querySelectorAll('.video-box').forEach((box) => setupSubtitles(box, a));
     panel.querySelectorAll('.step-row.has-children').forEach((row) => (row.onclick = () => row.parentElement.classList.toggle('collapsed')));
     panel.querySelectorAll('[data-jump]').forEach((row) => (row.onclick = () => {
       const target = panel.querySelector(`#${row.dataset.jump}`);
@@ -306,6 +307,144 @@
     }));
     panel.querySelectorAll('.gallery img').forEach((img) => (img.onclick = () => { lightbox.querySelector('img').src = img.src; lightbox.hidden = false; }));
     panel.scrollTop = 0;
+  }
+
+  // The recording starts at the first rendered page, after the attempt starts. It ends when the context
+  // closes (plus about 1s of held last frame), so work the start offset back from the video length.
+  function videoStartOffset(a, duration) {
+    if (!Number.isFinite(duration)) return 0;
+    const find = (steps) => steps.reduce((hit, s) => (s.title === 'Close context' ? s : find(s.steps) || hit), null);
+    const close = find(a.steps);
+    const end = close ? (close.start + close.duration - a.start) / 1000 : a.duration / 1000;
+    return Math.max(0, end - duration + 0.5);
+  }
+
+  function vttTime(sec) {
+    const ms = Math.max(0, Math.round(sec * 1000));
+    const p = (n, l = 2) => String(n).padStart(l, '0');
+    return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)}.${p(ms % 1000, 3)}`;
+  }
+
+  // Turns a Playwright locator description into the label a tester would see on screen.
+  const words = (id) => id.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  const FRIENDLY = [[/^Second /, 'Secondary '], [/^Va /, 'VA '], [/^Aze Subscription$/, 'Subscription'], [/^Is POC$/, 'POC'], [/ Id$/, '']];
+  const friendly = (name) => FRIENDLY.reduce((n, [re, to]) => n.replace(re, to), name.trim());
+
+  // Best-effort label for CSS/XPath locators: visible text, aria-label, form control name or id.
+  function cssTarget(loc) {
+    const lastOf = (re) => { const all = [...loc.matchAll(re)]; return all.length ? all[all.length - 1] : null; };
+    const clean = (v) => v.replace(/\\'/g, "'").split(' - ')[0].trim();
+    const text = lastOf(/hasText:\s*\/\^?\\s\*([^\\/]+?)(?:\\s\*)?\$?\//g)
+      || lastOf(/hasText:\s*'((?:[^'\\]|\\.)*)'/g)
+      || lastOf(/normalize-space\((?:\.)?\)\s*=\s*\\?'([^'\\]+)\\?'/g)
+      || lastOf(/(?:contains|starts-with)\(normalize-space\((?:\.)?\),\s*\\?'([^'\\]+)\\?'\)/g);
+    if (text) return clean(text[1]);
+    const aria = lastOf(/aria-label=\\?'([^'\\]+)\\?'/g);
+    if (aria) return clean(aria[1]);
+    const control = lastOf(/formcontrolname=\\?'([^'\\]+)\\?'/g);
+    if (control) return friendly(words(control[1]));
+    const id = lastOf(/#([A-Za-z][\w-]*)/g);
+    if (id) return friendly(words(id[1]).replace(/\d+$/, (d) => ` ${d}`));
+    return '';
+  }
+
+  function humanTarget(loc) {
+    if (!loc) return '';
+    if (!/[()]/.test(loc)) return friendly(loc);
+    const re = /(getByRole|getByLabel|getByPlaceholder|getByText|getByTestId|getByTitle|getByAltText)\(\s*'((?:[^'\\]|\\.)*)'(?:\s*,\s*\{[^}]*?name:\s*(?:'((?:[^'\\]|\\.)*)'|\/((?:[^/\\]|\\.)*)\/[a-z]*))?/g;
+    const hits = [...loc.matchAll(re)];
+    const h = hits[hits.length - 1];
+    if (!h) return cssTarget(loc);
+    const unescape = (v) => v.replace(/\\'/g, "'").replace(/\\\\/g, '\\');
+    if (h[1] === 'getByRole') return friendly(unescape(h[3] || h[4] || ''));
+    if (h[1] === 'getByTestId') return friendly(words(h[2]));
+    return friendly(unescape(h[2]));
+  }
+
+  function actionText(s) {
+    const t = s.title;
+    const p = s.params || {};
+    const loc = p.locator || s.subtitle || '';
+    const raw = humanTarget(loc);
+    const target = /locator\(|xpath|\/\/|\[[a-z-]+=|formcontrolname/i.test(raw) ? '' : raw;
+    const secret = /pin|password|secret|token/i.test(loc);
+    const q = (x) => `"${x}"`;
+    const name = target || 'the highlighted item';
+    const fillMatch = t.match(/^Fill "([\s\S]*)"$/);
+    const value = secret ? '****' : (fillMatch ? fillMatch[1] : p.value);
+    if (/^Navigate|^Go to/i.test(t)) return `Open ${p.url || 'the page'}`;
+    if (/^Double click/i.test(t)) return `Double-click on ${name}`;
+    if (/^Click/i.test(t)) return `Click on ${name}`;
+    if (/^Fill/i.test(t)) return `Enter ${value ? q(value) : 'the value'} in ${name}`;
+    if (/^Select option/i.test(t)) return `Select ${value ? q(value) : 'an option'} in ${name}`;
+    if (/^Uncheck/i.test(t)) return `Clear the ${target ? `${target} ` : ''}checkbox`;
+    if (/^Check/i.test(t)) return `Select the ${target ? `${target} ` : ''}checkbox`;
+    if (/^Press/i.test(t)) return `Press ${(t.match(/"([^"]*)"/) || [, p.key || 'the key'])[1]}`;
+    if (/^Hover/i.test(t)) return `Hover over ${name}`;
+    if (/^Set input files/i.test(t)) return `Upload a file in ${name}`;
+    return '';
+  }
+
+  function expectText(s) {
+    if (/^Expect "/.test(s.title) && s.status === 'passed') return '';
+    const text = (s.message || s.title).replace(/^(Verified|Assertion passed|PASS|FAIL):\s*/i, '');
+    return s.status === 'failed' && !s.handled ? `FAILED - ${text}` : text;
+  }
+
+  // One cue per user action; the assertions that follow it are its expected result (UAT script style).
+  function buildSubtitles(a, startOffset) {
+    const vttText = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/-->/g, '--&gt;');
+    const groups = [];
+    const walk = (steps, section) => steps.forEach((s) => {
+      const sec = s.category === 'test.step' ? s.title : section;
+      if (s.category === 'pw:api') {
+        const action = actionText(s);
+        if (action) groups.push({ start: s.start, section, action, expected: [] });
+      } else if (s.category === 'expect') {
+        const text = expectText(s);
+        if (!text) return;
+        if (!groups.length || groups[groups.length - 1].section !== section) groups.push({ start: s.start, section, action: 'Review the page', expected: [] });
+        if (!groups[groups.length - 1].expected.includes(text)) groups[groups.length - 1].expected.push(text);
+      } else walk(s.steps, sec);
+    });
+    walk(a.steps, '');
+    const offset = (t) => Math.max(0, (t - a.start) / 1000 - startOffset);
+    const cues = groups.flatMap((g, i) => {
+      const begin = offset(g.start);
+      // Each cue stays until the next one, so seeking into a long wait still shows a subtitle.
+      const end = groups[i + 1] ? offset(groups[i + 1].start) : begin + 3600;
+      const shown = g.expected.slice(0, 3).map((x) => `\u2022 ${x}`);
+      if (g.expected.length > 3) shown.push(`\u2022 +${g.expected.length - 3} more checks`);
+      const title = `Step ${i + 1}${g.section ? ` \u00B7 ${g.section}` : ''}`;
+      const lines = [title, `Action: ${g.action}`];
+      if (shown.length) lines.push('Expected:', ...shown);
+      const cue = (from, to, text) => `${vttTime(from)} --> ${vttTime(to)}\n${text.map(vttText).join('\n')}`;
+      if (end - begin <= 15) return [cue(begin, end, lines)];
+      const waiting = [title, 'Waiting for the system (no user action)', `Last action: ${g.action}`];
+      return [cue(begin, begin + 8, lines), cue(begin + 8, end, waiting)];
+    });
+    return `WEBVTT\n\n${cues.join('\n\n')}\n`;
+  }
+
+  function setupSubtitles(box, a) {
+    const video = box.querySelector('video');
+    const button = box.querySelector('[data-subtitles]');
+    if (!video || !button || !a) return;
+    const track = document.createElement('track');
+    track.kind = 'subtitles';
+    track.label = 'Action & Result';
+    track.srclang = 'en';
+    track.default = true;
+    const load = () => { track.src = URL.createObjectURL(new Blob([buildSubtitles(a, videoStartOffset(a, video.duration))], { type: 'text/vtt' })); };
+    if (video.readyState > 0) load();
+    else video.addEventListener('loadedmetadata', load, { once: true });
+    video.appendChild(track);
+    track.track.mode = 'showing';
+    button.onclick = () => {
+      const on = track.track.mode !== 'showing';
+      track.track.mode = on ? 'showing' : 'hidden';
+      button.textContent = on ? 'On' : 'Off';
+    };
   }
 
   function renderAttempt(a) {
@@ -321,7 +460,7 @@
       ${t_attemptMsg(a)}
       ${videos.map((x) => `<div class="video-box"><b>&#9654; Execution Video</b>
         <video controls preload="metadata" src="${esc(x.path)}"></video>
-        <div class="muted">Speed: ${[0.25, 0.5, 0.75, 1, 1.5, 2, 4].map((r) => `<button class="btn btn-sm" type="button" data-rate="${r}">${r}x${r < 1 ? ' slow' : ''}</button>`).join(' ')} · <a href="${esc(x.path)}" download>Download video</a></div></div>`).join('')}
+        <div class="muted">Subtitles: <button class="btn btn-sm" type="button" data-subtitles>On</button> (action &amp; result) · Speed:  ${[0.25, 0.5, 0.75, 1, 1.5, 2, 4].map((r) => `<button class="btn btn-sm" type="button" data-rate="${r}">${r}x${r < 1 ? ' slow' : ''}</button>`).join(' ')} · <a href="${esc(x.path)}" download>Download video</a></div></div>`).join('')}
       ${traces.map((x) => `<div class="trace-box"><b>&#9654; Playwright Trace</b> <a class="btn" href="${esc(x.path)}" download>Download trace.zip</a>
         <span class="muted">Open with <code>npx playwright show-trace ${esc(x.path)}</code> from this report folder or drop the file on trace.playwright.dev</span></div>`).join('')}
       ${a.errors.map((e) => renderError(e)).join('')}

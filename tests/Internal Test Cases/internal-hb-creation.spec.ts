@@ -270,8 +270,8 @@ test(
       await expect(saveButton, 'Save button is displayed').toBeEnabled();
 
       await accountInput.click();
-      await accountInput.pressSequentially('Sakar', { delay: 100 });
-      await expect(accountInput, 'Account field contains the typed search text').toHaveValue('Sakar');
+      await accountInput.      pressSequentially('Dhavalkumar.Sakariya@va.gov', { delay: 100 });
+            await expect(accountInput, 'Account field contains the typed search text').toHaveValue('Dhavalkumar.Sakariya@va.gov');
       const accountOptions = page.locator(E.MEMBER_ACCOUNT_OPTIONS);
       const expectedAccount = 'Sakariya, Dhavalkumar - VA\\OITTAMSAKARD, Dhavalkumar.Sakariya@va.gov';
       // The number of matching accounts differs per environment, so wait for the requested one rather than a fixed count.

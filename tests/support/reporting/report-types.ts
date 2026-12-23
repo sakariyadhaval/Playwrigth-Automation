@@ -48,6 +48,9 @@ export interface StepEntry {
   /** Human-readable outcome for test.step entries. */
   message?: string;
   assertion?: AssertionDetails;
+  /** Target of a browser action (locator, or its describe() text); used for video subtitles. */
+  subtitle?: string;
+  params?: Record<string, string>;
   start: number;
   duration: number;
   error?: ErrorEntry;

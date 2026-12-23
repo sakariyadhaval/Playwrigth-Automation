@@ -331,9 +331,9 @@ test(
       await expect(saveButton, 'Save button is displayed').toBeVisible();
       await expect(saveButton, 'Save button is displayed').toBeEnabled();
 
-      await accountInput.pressSequentially('Sakariya');
+      await accountInput.      pressSequentially('Dhavalkumar.Sakariya@va.gov');
       const accountOptions = page.locator(E.MEMBER_ACCOUNT_OPTIONS);
-      await expect(accountOptions).toHaveCount(3);
+            await expect(accountOptions.first()).toBeVisible();
       const expectedAccount = 'Sakariya, Dhavalkumar - VA\\OITTAMSAKARD, Dhavalkumar.Sakariya@va.gov';
       const accountTexts = (await accountOptions.allTextContents()).map((t) => t.trim());
       const accountIndex = accountTexts.indexOf(expectedAccount);
