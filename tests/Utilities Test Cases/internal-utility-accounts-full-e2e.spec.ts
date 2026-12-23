@@ -332,7 +332,7 @@ test(
       await expect(saveButton, 'Save button is displayed').toBeVisible();
       await expect(saveButton, 'Save button is displayed').toBeEnabled();
 
-      await accountInput.pressSequentially(MEMBER.email);
+      await accountInput.fill(MEMBER.email);
       const accountOptions = page.locator(E.MEMBER_ACCOUNT_OPTIONS);
             await expect(accountOptions.first()).toBeVisible();
       const accountTexts = (await accountOptions.allTextContents()).map((t) => t.trim());

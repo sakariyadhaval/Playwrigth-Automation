@@ -284,7 +284,7 @@ test(
       await expect(saveButton, 'Save button is displayed').toBeEnabled();
 
       await accountInput.click();
-      await accountInput.pressSequentially(MEMBER.email, { delay: 100 });
+      await accountInput.fill(MEMBER.email);
       await expect(accountInput, 'Account field contains the typed search text').toHaveValue(MEMBER.email);
       const accountOptions = page.locator(E.MEMBER_ACCOUNT_OPTIONS);
       const expectedAccount = MEMBER.searchOptionPattern;

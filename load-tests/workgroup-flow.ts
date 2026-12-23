@@ -217,7 +217,7 @@ export async function runWorkgroupFlow(
   await page.locator(E.ADD_MEMBER_BUTTON).click();
   await expect(page.locator(E.MEMBER_DIALOG)).toBeVisible();
   await timed('Member account search', async () => {
-    await page.locator(E.MEMBER_ACCOUNT_INPUT).pressSequentially(MEMBER.email);
+    await page.locator(E.MEMBER_ACCOUNT_INPUT).fill(MEMBER.email);
     const option = page.locator(E.MEMBER_ACCOUNT_OPTIONS).filter({ hasText: MEMBER.searchOptionPattern }).first();
     await expect(option).toBeVisible({ timeout: STEP_TIMEOUT_MS });
     await option.click();
