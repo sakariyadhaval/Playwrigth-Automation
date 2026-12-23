@@ -1,6 +1,7 @@
 import { test, expect } from '../support/fixtures';
 import { appRoute, config } from '../support/config';
 import * as E from '../support/elements';
+import { MEMBER } from '../support/member-account';
 import { autocompleteOf, checkboxWrapper, columnCell, populatedRows } from '../support/locators';
 import { findAccountOptionIndex } from '../support/flows/account-search.flow';
 import { waitForJiraGeneration } from '../support/flows/jira.flow';
@@ -268,10 +269,10 @@ test(
       await expect(saveButton, 'Save button is displayed').toBeEnabled();
 
       await accountInput.click();
-      await accountInput.      pressSequentially('Dhavalkumar.Sakariya@va.gov', { delay: 100 });
-            await expect(accountInput, 'Account field contains the typed search text').toHaveValue('Dhavalkumar.Sakariya@va.gov');
+      await accountInput.pressSequentially(MEMBER.email, { delay: 100 });
+      await expect(accountInput, 'Account field contains the typed search text').toHaveValue(MEMBER.email);
       const accountOptions = page.locator(E.MEMBER_ACCOUNT_OPTIONS);
-      const expectedAccount = 'Sakariya, Dhavalkumar - VA\\OITTAMSAKARD, Dhavalkumar.Sakariya@va.gov';
+      const expectedAccount = MEMBER.searchOptionPattern;
       const accountIndex = await findAccountOptionIndex(accountOptions, expectedAccount);
       const requestedAccountOption = accountOptions.nth(accountIndex);
       await expect(requestedAccountOption, 'Account search displays the requested VA account').toBeVisible();
@@ -312,9 +313,9 @@ test(
       await expect(memberDialog).toBeHidden();
       const savedMemberRow = page.locator(E.SAVED_MEMBER_ROW).first();
       const savedMemberDescription =
-        'Saved member row displays Sakariya, Dhavalkumar, VA account, Publisher persona, and email';
+        `Saved member row displays ${MEMBER.name}, VA account, Publisher persona, and email`;
       await expect(savedMemberRow, savedMemberDescription).toBeVisible();
-      for (const text of ['Sakariya, Dhavalkumar', 'VA\\OITTAMSAKARD', 'Publisher', 'Dhavalkumar.Sakariya@va.gov']) {
+      for (const text of [MEMBER.name, MEMBER.adAccountPattern, 'Publisher', MEMBER.email]) {
         await expect(savedMemberRow, savedMemberDescription).toContainText(text);
       }
       await assertPointOfContactIndicator(
@@ -478,7 +479,7 @@ test(
       ).toBe(true);
       const reviewedMemberDescription =
         'Review Changes lists the selected member account, point-of-contact status, Publisher persona, and email';
-      for (const text of ['Sakariya, Dhavalkumar', 'VA\\OITTAMSAKARD', 'Publisher', 'Dhavalkumar.Sakariya@va.gov']) {
+      for (const text of [MEMBER.name, MEMBER.adAccountPattern, 'Publisher', MEMBER.email]) {
         await expect(reviewedMemberRow, reviewedMemberDescription).toContainText(text);
       }
       await assertPointOfContactIndicator(reviewedMemberRow, reviewedMemberDescription);

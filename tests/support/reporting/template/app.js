@@ -309,13 +309,14 @@
     panel.scrollTop = 0;
   }
 
-  // The recording starts at the first rendered page, after the attempt starts. It ends when the context
-  // closes (plus about 1s of held last frame), so work the start offset back from the video length.
+  // The recording starts at the first rendered page, after the attempt starts. It ends when the context (or,
+  // in the cloud shared window, the tab) starts closing, plus about 1s of held last frame, so work the start
+  // offset back from the video length. Time after that is spent saving the video (over 30s for a long test).
   function videoStartOffset(a, duration) {
     if (!Number.isFinite(duration)) return 0;
-    const find = (steps) => steps.reduce((hit, s) => (s.title === 'Close context' ? s : find(s.steps) || hit), null);
-    const close = find(a.steps);
-    const end = close ? (close.start + close.duration - a.start) / 1000 : a.duration / 1000;
+    const find = (steps, title) => steps.reduce((hit, s) => (s.title === title ? s : find(s.steps, title) || hit), null);
+    const close = find(a.steps, 'Close context') || find(a.steps, 'Close page');
+    const end = close ? (close.start - a.start) / 1000 : a.duration / 1000;
     return Math.max(0, end - duration + 0.5);
   }
 

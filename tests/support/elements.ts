@@ -1,4 +1,6 @@
 // Locators ported from Selenium TestElements.java as Playwright selector strings.
+import { MEMBER } from './member-account';
+
 const xpath = (s: string) => `xpath=${s}`;
 // Locator hierarchy: data-testid -> role -> label/placeholder/text -> CSS; xpath only when nothing else can express it.
 // Icon-font glyphs (private-use chars) are part of accessible names, so exact matching must ignore them.
@@ -132,7 +134,7 @@ export const EDIT_PERMISSIONED_RESOURCES_LINK =
             linkOrButton("Permissioned Resources");
 export const EDIT_MEMBER_ROW =
             xpath("//table[.//th[normalize-space()='Email']]"
-                    + "//tr[td[contains(normalize-space(.), 'Dhavalkumar.Sakariya@va.gov')]]");
+                    + `//tr[td[contains(normalize-space(.), '${MEMBER.email}')]]`);
 export const CLOUD_RESOURCES_TAB =
             tab("Cloud Resources", false);
 export const ONPREM_RESOURCES_TAB =
@@ -168,7 +170,7 @@ export const REVIEW_CHANGE_CONTENT =
             css("bc-new-workgroup");
 export const REVIEW_MEMBER_ROW =
             xpath("//bc-new-workgroup//table[.//th[contains(normalize-space(), 'AD Account')]]"
-                    + "//tr[td[contains(normalize-space(.), 'Dhavalkumar.Sakariya@va.gov')]]");
+                    + `//tr[td[contains(normalize-space(.), '${MEMBER.email}')]]`);
 export const REVIEW_CLOUD_RESOURCE_TABLES =
             xpath("//bc-new-workgroup//table[.//th[normalize-space()='Resource Type']]");
 export const REVIEW_CDW_FULL =
@@ -273,7 +275,7 @@ export const MEMBER_PERSONA_SECTION =
 export const memberPersonaFieldset = (index: number) =>
             xpath(`//*[@id='personaRadio${index}']/ancestor::fieldset[1]`);
 export const SAVED_MEMBER_ROW = xpath(
-            "//bc-workgroup-members//tr[td[contains(normalize-space(.), 'Dhavalkumar.Sakariya@va.gov')]]");
+            `//bc-workgroup-members//tr[td[contains(normalize-space(.), '${MEMBER.email}')]]`);
 export const PERMISSIONED_RESOURCES_HEADING =
             heading("Permissioned Resources");
 export const environmentButton = (env: string) => button(`Environment - ${env}`);

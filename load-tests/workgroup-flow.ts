@@ -4,6 +4,7 @@ import { expect, Page } from '@playwright/test';
 import { appRoute, config } from '../tests/support/config';
 import * as E from '../tests/support/elements';
 import { clickResiliently } from '../tests/support/helpers';
+import { MEMBER } from '../tests/support/member-account';
 
 export const STEP_TIMEOUT_MS = 120_000;
 export const BARRIER_TIMEOUT_MS = Number(process.env.BARRIER_TIMEOUT_MS ?? 5 * 60 * 1000);
@@ -216,8 +217,8 @@ export async function runWorkgroupFlow(
   await page.locator(E.ADD_MEMBER_BUTTON).click();
   await expect(page.locator(E.MEMBER_DIALOG)).toBeVisible();
   await timed('Member account search', async () => {
-    await page.locator(E.MEMBER_ACCOUNT_INPUT).pressSequentially('Sakariya');
-    const option = page.locator(E.MEMBER_ACCOUNT_OPTIONS).filter({ hasText: 'OITTAMSAKARD' }).first();
+    await page.locator(E.MEMBER_ACCOUNT_INPUT).pressSequentially(MEMBER.email);
+    const option = page.locator(E.MEMBER_ACCOUNT_OPTIONS).filter({ hasText: MEMBER.searchOptionPattern }).first();
     await expect(option).toBeVisible({ timeout: STEP_TIMEOUT_MS });
     await option.click();
   });

@@ -3,6 +3,7 @@ import * as path from 'path';
 import { expect, Locator, Page, test } from '@playwright/test';
 import { appRoute, config, hasCloudResourceEditButton } from './config';
 import * as E from './elements';
+import { MEMBER } from './member-account';
 
 export const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -505,7 +506,7 @@ export async function verifyCreatedWorkgroupDetails(
   await page.locator(E.EDIT_MEMBERS_LINK).first().click();  const memberRow = page.locator(E.EDIT_MEMBER_ROW).first();
   const memberDescription = 'Members tab displays the added member, account, Publisher persona, and email';
   await expect(memberRow, memberDescription).toBeVisible();
-  for (const text of ['Sakariya, Dhavalkumar', 'VA\\OITTAMSAKARD', 'Publisher', 'Dhavalkumar.Sakariya@va.gov']) {
+  for (const text of [MEMBER.name, MEMBER.adAccountPattern, 'Publisher', MEMBER.email]) {
     await expect(memberRow, memberDescription).toContainText(text);
   }
   await assertPointOfContactIndicator(memberRow, "Members tab displays the added member's Point of Contact indicator");
@@ -927,7 +928,7 @@ export const INTERNAL_HB_ASSIGNED_TASK_TYPES = ['CreateWorkgroupDatabase', 'Crea
 export const INTERNAL_HB_DEFAULT_ENVIRONMENT_SAVED_LABEL = 'GPE - National general purpose enclave (default)';
 export const INTERNAL_HB_SECONDARY_ENVIRONMENT_LABEL = 'AZEVIP - Hybrid environment with Dedicated Resource Group';
 export const ADLS_NAME_PATTERN = /^vac20vdwasa201[pc]\d+$/;
-export const VA_ACCOUNT = 'VA\\OITTAMSAKARD';
+export const VA_ACCOUNT = MEMBER.adAccount;
 
 export interface TaskRowValues {
   type: string;
@@ -946,7 +947,9 @@ export async function readTaskRowValues(page: Page): Promise<TaskRowValues[]> {
     .evaluateAll((rows) =>
       rows.map((row) => {
         const cell = (n: number) =>
-          ((row.querySelector(`td:nth-child(${n})`) as HTMLElement | null)?.innerText ?? '').trim();
+          ((row.querySelector(`td:nth-child(${n})`) as HTMLElement | null)?.innerText ?? '')
+            .trim()
+            .replace(/\\\s+/g, '\\'); // "domain\ account" -> "domain\account"
         return {
           type: cell(2),
           status: cell(3),

@@ -1,6 +1,7 @@
 import { test, expect } from '../support/fixtures';
 import { appRoute, config } from '../support/config';
 import * as E from '../support/elements';
+import { MEMBER } from '../support/member-account';
 import { checkboxWrapper, tableOf } from '../support/locators';
 import {
   datesAreConsistent,
@@ -212,10 +213,10 @@ test(
       await expect(saveButton, 'Save button is displayed').toBeEnabled();
 
       await accountInput.click();
-      await accountInput.      pressSequentially('Dhavalkumar.Sakariya@va.gov', { delay: 100 });
-            await expect(accountInput, 'Account field contains the typed search text').toHaveValue('Dhavalkumar.Sakariya@va.gov');
+      await accountInput.pressSequentially(MEMBER.email, { delay: 100 });
+      await expect(accountInput, 'Account field contains the typed search text').toHaveValue(MEMBER.email);
       const accountOptions = page.locator(E.MEMBER_ACCOUNT_OPTIONS);
-      const expectedAccount = 'Sakariya, Dhavalkumar - VA\\OITTAMSAKARD, Dhavalkumar.Sakariya@va.gov';
+      const expectedAccount = MEMBER.searchOptionPattern;
       // The number of matching accounts differs per environment, so wait for the requested one rather than a fixed count.
       const requestedAccountOption = accountOptions.filter({ hasText: expectedAccount });
       await expect(
@@ -231,9 +232,9 @@ test(
       await saveButton.click();
       await expect(memberDialog).toBeHidden();
       const savedMemberRow = page.locator(E.SAVED_MEMBER_ROW).first();
-      const savedMemberDescription = 'Saved member row displays Sakariya, Dhavalkumar, VA account, and email';
+      const savedMemberDescription = `Saved member row displays ${MEMBER.name}, VA account, and email`;
       await expect(savedMemberRow, savedMemberDescription).toBeVisible();
-      for (const text of ['Sakariya, Dhavalkumar', 'VA\\OITTAMSAKARD', 'Dhavalkumar.Sakariya@va.gov']) {
+      for (const text of [MEMBER.name, MEMBER.adAccountPattern, MEMBER.email]) {
         await expect(savedMemberRow, savedMemberDescription).toContainText(text);
       }
       await assertPointOfContactIndicator(
@@ -326,7 +327,7 @@ test(
       const reviewedMemberDescription =
         'Review Changes lists the selected member account, point-of-contact status, and email';
       await expect(reviewedMemberRow, reviewedMemberDescription).toBeVisible();
-      for (const text of ['Sakariya, Dhavalkumar', 'VA\\OITTAMSAKARD', 'Dhavalkumar.Sakariya@va.gov']) {
+      for (const text of [MEMBER.name, MEMBER.adAccountPattern, MEMBER.email]) {
         await expect(reviewedMemberRow, reviewedMemberDescription).toContainText(text);
       }
       await assertPointOfContactIndicator(reviewedMemberRow, reviewedMemberDescription);
