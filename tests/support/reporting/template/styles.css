@@ -148,6 +148,10 @@ li.flash > .step-row { background: rgba(37,99,235,.18); transition: background .
 .gallery figcaption { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 video { max-width: 100%; border-radius: 6px; border: 1px solid var(--border); }
 video::cue { font-size: 14px; line-height: 1.25; font-weight: 600; background: rgba(255, 235, 59, 0.92); color: #d00000; }
+video::cue(.step) { color: #212121; }
+video::cue(.action) { color: #0d47a1; }
+video::cue(.expected) { color: #1b5e20; }
+video::cue(.waiting) { color: #b71c1c; }
 .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: flex; align-items: center; justify-content: center; z-index: 100; cursor: zoom-out; }
 .lightbox[hidden] { display: none; }
 .lightbox img { max-width: 95vw; max-height: 95vh; }

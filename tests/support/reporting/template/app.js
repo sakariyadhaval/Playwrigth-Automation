@@ -408,6 +408,10 @@
       } else walk(s.steps, sec);
     });
     walk(a.steps, '');
+    // Actions with no check of their own show the next expected result in the same section.
+    for (let i = groups.length - 2; i >= 0; i--) {
+      if (!groups[i].expected.length && groups[i + 1].section === groups[i].section) groups[i].expected = groups[i + 1].expected;
+    }
     const offset = (t) => Math.max(0, (t - a.start) / 1000 - startOffset);
     const cues = groups.flatMap((g, i) => {
       const begin = offset(g.start);
@@ -418,7 +422,8 @@
       const title = `Step ${i + 1}${g.section ? ` \u00B7 ${g.section}` : ''}`;
       const lines = [title, `Action: ${g.action}`];
       if (shown.length) lines.push('Expected:', ...shown);
-      const cue = (from, to, text) => `${vttTime(from)} --> ${vttTime(to)}\n${text.map(vttText).join('\n')}`;
+      const style = (line) => (line.startsWith('Step ') ? 'step' : /^(Action|Last action):/.test(line) ? 'action' : line.startsWith('Waiting') ? 'waiting' : 'expected');
+      const cue = (from, to, text) => `${vttTime(from)} --> ${vttTime(to)}\n${text.map((line) => `<c.${style(line)}>${vttText(line)}</c>`).join('\n')}`;
       if (end - begin <= 15) return [cue(begin, end, lines)];
       const waiting = [title, 'Waiting for the system (no user action)', `Last action: ${g.action}`];
       return [cue(begin, begin + 8, lines), cue(begin + 8, end, waiting)];
